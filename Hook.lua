@@ -867,6 +867,7 @@ function Hook:BeginHooks()
 	--// Без этого OriginalFunc в ProcessRemote = nil, и движок получает
 	--// nil вместо результата вызова — ломается камера и всё остальное.
 	self:HookRemoteIndexes()
+	self:HookReceiveAssignment() -- [FIX] ловит OnClientInvoke/OnInvoke, назначенные ПОСЛЕ загрузки
 
 	Merge(self, {
 		OriginalNamecall = OriginalNameCall,
@@ -882,20 +883,23 @@ local function HideFromStack(Function)
 end				
 				
 function Hook:HookClientInvoke(Remote, Method, Callback)
+	local Dbg = function(...)
+		if Config and Config.Debug then
+			print(("[Sigma][Recv] %s.%s | %s"):format(
+				tostring(Remote and Remote:GetFullName()), tostring(Method), table.concat({...}, " | ")))
+		end
+	end
+
 	local function TryHook(Function)
 		if typeof(Function) ~= "function" then return false end
-		if HookedInvokeCallbacks[Function] then return true end
+		if HookedInvokeCallbacks[Function] then Dbg("уже захукан"); return true end
 
 		local OriginalFunc
-		local Ok = pcall(function()
+		local Ok, Err = pcall(function()
 			OriginalFunc = clonefunction(hookfunction(Function, function(...)
-				-- игра дергает OnClientInvoke/OnInvoke БЕЗ self,
-				-- поэтому заворачиваем, чтобы ProcessCallback вызвал
-				-- настоящий колбэк без prepended Remote
 				local Pass = function(_Remote, ...)
 					return OriginalFunc(...)
 				end
-
 				local Results = table.pack(Process:ProcessRemote({
 					Method = Method,
 					IsReceive = true,
@@ -903,23 +907,22 @@ function Hook:HookClientInvoke(Remote, Method, Callback)
 					OriginalFunc = Pass,
 					IsExploit = checkcaller()
 				}, Remote, ...))
-
 				return table.unpack(Results, 1, Results.n)
 			end))
 		end)
 
+		Dbg("hookfunction:", Ok and "OK" or ("FAIL: " .. tostring(Err)))
 		if not Ok then return false end
 		HookedInvokeCallbacks[Function] = true
 		return true
 	end
 
 	local Success, Function = pcall(getcallbackvalue, Remote, Method)
+	Dbg("getcallbackvalue ok =", tostring(Success), "fn =", typeof(Function),
+		(not Success and tostring(Function) or ""))
 
-	-- колбэк уже стоит — хукаем сразу
 	if Success and TryHook(Function) then return end
 
-	-- [FIX] колбэка ещё нет (или getcallbackvalue кривой) — НЕ сдаёмся,
-	-- а ждём назначения. Это и чинит "receive не показывает".
 	task.spawn(function()
 		while true do
 			task.wait(0.1)
@@ -928,6 +931,52 @@ function Hook:HookClientInvoke(Remote, Method, Callback)
 				break
 			end
 		end
+	end)
+end
+
+function Hook:WrapReceiveCallback(Remote, Method, Function)
+	if HookedInvokeCallbacks[Function] then
+		return Function -- уже обёрнут, не суём обёртку в обёртку
+	end
+
+	local OriginalFunc = clonefunction(Function)
+	HookedInvokeCallbacks[Function] = true
+
+	return function(...)
+		local Pass = function(_Remote, ...)
+			return OriginalFunc(...)
+		end
+		local Results = table.pack(Process:ProcessRemote({
+			Method = Method,
+			IsReceive = true,
+			MetaMethod = "Connect",
+			OriginalFunc = Pass,
+			IsExploit = checkcaller()
+		}, Remote, ...))
+		return table.unpack(Results, 1, Results.n)
+	end
+end
+
+--// Перехват записи OnClientInvoke / OnInvoke.
+--// Идемпотентно: вешается один раз на __newindex game (общий для всех инстансов).
+function Hook:HookReceiveAssignment()
+	if self._ReceiveNewindexHooked then return end
+	self._ReceiveNewindexHooked = true
+
+	local OriginalNewIndex
+	OriginalNewIndex = self:HookFunction(getrawmetatable(game).__newindex, function(self, Key, Value)
+		-- дёшево отсекаем всё, что не наше: строковая проверка до любых вызовов
+		if type(Key) == "string"
+			and (Key == "OnClientInvoke" or Key == "OnInvoke")
+			and typeof(self) == "Instance"
+			and typeof(Value) == "function"
+		then
+			local ClassData = Process:GetClassData(self)
+			if ClassData and ClassData.IsRemoteFunction and table.find(ClassData.Receive, Key) then
+				Value = Hook:WrapReceiveCallback(self, Key, Value)
+			end
+		end
+		return OriginalNewIndex(self, Key, Value)
 	end)
 end
 

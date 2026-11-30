@@ -30,6 +30,9 @@ local Communication
 
 local ExeENV = getfenv(1)
 
+local HookedInvokeCallbacks = setmetatable({}, {__mode = "k"})
+
+
 --// Верификационный токен для разметки собственных колбэков (Cobalt-style):
 --// игровые переборщики getconnections не могут отличить наш логгер,
 --// т.к. токен живёт в env функции и переживает clonefunction.
@@ -762,26 +765,12 @@ end
 function Hook:HookRemoteIndexes()
 	local RemoteClassData = Process.RemoteClassData
 	for ClassName, Data in RemoteClassData do
-		local FuncName = Data.Send[1]
-		--// [FIX] Для RemoteFunction пробуем оба варианта:
-		--// InvokeServer через __index может не дать функцию в некоторых VM
-		local Remote = Instance.new(ClassName)
-		local Func = Remote[FuncName]
-		
-		--// Если __index не дал функцию, пробуем через __namecall напрямую
-		if typeof(Func) ~= "function" and Data.IsRemoteFunction then
-			--// Для RemoteFunction хукаем через __namecall отдельно
-			local OriginalFunc
-			OriginalFunc = self:HookFunction(getrawmetatable(game).__namecall, function(self, ...)
-				local Method = getnamecallmethod()
-				if Method ~= FuncName then
-					return OriginalFunc(self, ...)
-				end
-				if not Process:RemoteAllowed(self, "Send", FuncName) then return end
-				return ProcessRemote(OriginalFunc, "__namecall", self, FuncName, ...)
-			end)
-		else
-			self:HookRemoteTypeIndex(ClassName, FuncName)
+		local Ok, Err = pcall(function()
+			self:HookRemoteTypeIndex(ClassName, Data.Send[1])
+		end)
+		if not Ok then
+			warn(("[Sigma] хук %s.%s не встал (%s) — вызовы ловит __namecall"):format(
+				ClassName, Data.Send[1], tostring(Err)))
 		end
 	end
 end
@@ -893,50 +882,53 @@ local function HideFromStack(Function)
 end				
 				
 function Hook:HookClientInvoke(Remote, Method, Callback)
-	local Success, Function = pcall(function()
-		return getcallbackvalue(Remote, Method)
-	end)
+	local function TryHook(Function)
+		if typeof(Function) ~= "function" then return false end
+		if HookedInvokeCallbacks[Function] then return true end
 
-	--// Some executors like Potassium will throw a error if the Callback value is nil
-	if not Success then return end
-	if not Function then return end
-	
-	--// Test hookfunction
-	local HookSuccess = pcall(function()
-		self:HookFunction(Function, Callback)
-	end)
-	if HookSuccess then return end
+		local OriginalFunc
+		local Ok = pcall(function()
+			OriginalFunc = clonefunction(hookfunction(Function, function(...)
+				-- игра дергает OnClientInvoke/OnInvoke БЕЗ self,
+				-- поэтому заворачиваем, чтобы ProcessCallback вызвал
+				-- настоящий колбэк без prepended Remote
+				local Pass = function(_Remote, ...)
+					return OriginalFunc(...)
+				end
 
-	--// Replace callback function otherwise (скрыт из стека, Cobalt-style)
-	local Detour = HideFromStack(function(...)
-		return HookMiddle(Function, Callback, false, ...)
-	end)
+				local Results = table.pack(Process:ProcessRemote({
+					Method = Method,
+					IsReceive = true,
+					MetaMethod = "Connect",
+					OriginalFunc = Pass,
+					IsExploit = checkcaller()
+				}, Remote, ...))
 
-	--// Cobalt-style: присвоение OnClientInvoke под identity 2 и env
-	--// оригинального колбэка — игровые __newindex-детекты видят "свой"
-	--// вызов (checkcaller() == false), а не executor.
-	local OriginalEnv = {}
-	pcall(function()
-		OriginalEnv = (self.RealGetfenv or getfenv)(Function)
-	end)
-	local OriginalScript = rawget(OriginalEnv, "script")
-	local Trampoline = trampoline_call or (typeof(syn) == "table" and syn.trampoline_call) or nil
-
-	if Trampoline then
-		pcall(Trampoline, function()
-			Remote[Method] = Detour
-		end, {}, {
-			env = OriginalEnv,
-			script = OriginalScript,
-			identity = 2,
-		})
-	else
-		task.spawn(function()
-			setthreadidentity(2)
-			setfenv(0, OriginalEnv)
-			Remote[Method] = Detour
+				return table.unpack(Results, 1, Results.n)
+			end))
 		end)
+
+		if not Ok then return false end
+		HookedInvokeCallbacks[Function] = true
+		return true
 	end
+
+	local Success, Function = pcall(getcallbackvalue, Remote, Method)
+
+	-- колбэк уже стоит — хукаем сразу
+	if Success and TryHook(Function) then return end
+
+	-- [FIX] колбэка ещё нет (или getcallbackvalue кривой) — НЕ сдаёмся,
+	-- а ждём назначения. Это и чинит "receive не показывает".
+	task.spawn(function()
+		while true do
+			task.wait(0.1)
+			local Ok, Fn = pcall(getcallbackvalue, Remote, Method)
+			if Ok and TryHook(Fn) then
+				break
+			end
+		end
+	end)
 end
 
 function Hook:MultiConnect(Remotes)
@@ -952,6 +944,7 @@ function Hook:ConnectClientRecive(Remote)
 
 	--// Check if the Object has Remote class data
     local ClassData = Process:GetClassData(Remote)
+	if not ClassData then return end
     local IsRemoteFunction = ClassData.IsRemoteFunction
 	local NoReciveHook = ClassData.NoReciveHook
     local Method = ClassData.Receive[1]

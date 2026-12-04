@@ -732,6 +732,10 @@ function Hook:RunOnActors(Code: string, ChannelId: number)
 			end
 		end)
 	end
+
+					print(typeof(getcallbackvalue) == "function"
+    and select(2, pcall(getcallbackvalue, bindable, "OnInvoke"))
+    or "no getcallbackvalue")
 end
 
 local function ProcessRemote(OriginalFunc, MetaMethod: string, self, Method: string, ...)

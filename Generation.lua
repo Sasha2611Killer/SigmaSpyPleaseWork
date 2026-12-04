@@ -109,58 +109,8 @@ function Generation:WriteDump(Content: string): string
 	return FilePath
 end
 
-function Generation:GetNilCode(): string
-	return 'local function GetNil(Name, DebugId)\n\tfor _, Object in getnilinstances() do\n\t\tif Object.Name == Name and Object:GetDebugId() == DebugId then\n\t\t\treturn Object\n\t\tend\n\tend\nend\n\n'
-end
-
-function Generation:GetInstanceDebugId(Object: Instance): string
-	local Id
-	if Communication and Communication.GetDebugId then
-		local Ok, Result = pcall(function()
-			return Communication:GetDebugId(Object)
-		end)
-		if Ok and type(Result) == "string" and Result ~= "" then
-			Id = Result
-		end
-	end
-	if not Id then
-		local Ok, Result = pcall(function()
-			return Object:GetDebugId()
-		end)
-		Id = Ok and Result or "0"
-	end
-	return tostring(Id)
-end
-
 function Generation:LoadParser(ModuleUrl: string)
 	ParserModule = loadstring(game:HttpGet(ModuleUrl), "Parser")()
-
-	--// Cobalt-style: инстанс без родителя не имеет пути — сериализуем
-	--// через GetNil(Name, GetDebugId()). Обычные инстансы идут через оригинал.
-	local Formatter = ParserModule.Modules.Formatter
-	if Formatter._SigmaNilInstancePatched then return end
-	Formatter._SigmaNilInstancePatched = true
-
-	local OriginalInstance = Formatter.Formats.Instance
-	Formatter.Formats.Instance = function(Self, Object, Config)
-		local Parent = Hook:Index(Object, "Parent")
-		if Parent ~= nil then
-			return OriginalInstance(Self, Object, Config)
-		end
-
-		local Name = Hook:Index(Object, "Name")
-		local DebugId = self:GetInstanceDebugId(Object)
-
-		Name = Name:gsub("\\", "\\\\"):gsub('"', '\\"')
-		DebugId = DebugId:gsub("\\", "\\\\"):gsub('"', '\\"')
-
-		if Self.Parser then
-			Self.Parser.NeedsGetNil = true
-		end
-
-		--// второй возврат true → Formatter сам создаст локальную переменную
-		return `GetNil("{Name}", "{DebugId}")`, true
-	end
 end
 
 function Generation:MakeValueSwapsTable(): table
@@ -172,20 +122,20 @@ function Generation:SetSwapsCallback(Callback: (Interface: table) -> ())
 	self.SwapsCallback = Callback
 end
 
-function Generation:GetBase(Module, Prefix: string?): (string, boolean)
+function Generation:GetBase(Module): (string, boolean)
 	local NoComments = Flags:GetFlagValue("NoComments")
-	local Code = NoComments and "" or self.Header
+	local Header = self.Header
 
-	if Prefix then
-		Code ..= "\n" .. Prefix
-	end
+	local Code = NoComments and "" or Header
 
+	--// Generate variables code
 	local Variables = Module.Parser:MakeVariableCode({
 		"Services", "Remote", "Variables"
 	}, NoComments)
 
 	local NoVariables = Variables == ""
 	Code ..= Variables
+
 	return Code, NoVariables
 end
 
@@ -279,22 +229,13 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 
 	--// Firesignal script for client recieves
 	if IsReceive then
-		local Code = `-- This data was received from the server`
-
-		--// OnInvoke/OnClientInvoke — колбэк-свойство (функция), НЕ сигнал.
-		--// firesignal на нём падает; прямой вызов идёт через детур спая
-		--// и логируется как receive.
-		if Method == "OnInvoke" or Method == "OnClientInvoke" then
-			--// Аргументы НЕ затираем комментарием (иначе OnInvoke(-- comment))
-			Code ..= `\n{IndentString}{RemoteVariable}.{Method}({ParsedArgs})`
-			return Code
-		end
-
-		--// Настоящий сигнал (OnClientEvent, Event)
 		local Second = ItemsCount <= 0 and "" or `, {ParsedArgs}`
 		local Signal = `{RemoteVariable}.{Method}`
-		Code ..= `\n{IndentString}firesignal({Signal}{Second})`
 
+		local Code = `-- This data was received from the server`
+		ParsedArgs = self:Indent(IndentString, Code)
+		Code ..= `\n{IndentString}firesignal({Signal}{Second})`
+		
 		return Code
 	end
 	
@@ -392,6 +333,7 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 	})
 
 	if IsNilParent then
+		--// GetDebugId: через Communication, с fallback на прямой вызов
 		local DebugId = nil
 		if Communication and Communication.GetDebugId then
 			DebugId = Communication:GetDebugId(Remote)
@@ -410,7 +352,7 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		DebugId = tostring(DebugId):gsub("\\", "\\\\"):gsub('"', '\\"')
 
 		RemoteValue = `GetNil("{Name}", "{DebugId}")`
-		GetNilCode = self:GetNilCode()
+		GetNilCode = 'local function GetNil(Name, DebugId)\n\tfor _, Object in getnilinstances() do\n\t\tif Object.Name == Name and Object:GetDebugId() == DebugId then\n\t\t\treturn Object\n\t\tend\n\tend\nend\n\n'
 	end
 
 	--// Create remote variable
@@ -422,8 +364,7 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		Class = "Remote"
 	})
 
-	--// Generate call script (он же создаёт переменные для nil-аргументов
-	--// и выставляет Module.Parser.NeedsGetNil)
+	--// Generate call script
 	local CallCode = self:MakeCallCode(ScriptType, {
 		Variables = {
 			["RemoteCall"] = function(Indent: number)
@@ -440,15 +381,11 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		MetaMethod = MetaMethod
 	})
 	
-	--// GetNil-хелпер нужен и для remote, и для аргументов с nil-родителем.
-	--// Кладём его ДО переменных, иначе `local X = GetNil(...)` ejecutится
-	--// раньше объявления функции.
-	local NeedsGetNil = IsNilParent
-	if Module.Parser and Module.Parser.NeedsGetNil then
-		NeedsGetNil = true
+	--// Make code (GetNil-код идёт первым, чтобы remote-переменная его видела)
+	local Code = self:GetBase(Module)
+	if GetNilCode then
+		Code = Code .. "\n" .. GetNilCode
 	end
-
-	local Code = self:GetBase(Module, NeedsGetNil and (GetNilCode or self:GetNilCode()) or nil)
 	return `{Code}\n{CallCode}`
 end
 

@@ -235,10 +235,10 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 		--// firesignal на нём падает; прямой вызов идёт через детур спая
 		--// и логируется как receive.
 		if Method == "OnInvoke" or Method == "OnClientInvoke" then
-			ParsedArgs = self:Indent(IndentString, Code)
-			Code ..= `\n{IndentString}{RemoteVariable}.{Method}({ParsedArgs})`
-			return Code
-		end
+    -- аргументы НЕ трогаем
+    Code ..= `\n{IndentString}{RemoteVariable}.{Method}({ParsedArgs})`
+    return Code
+end
 
 		--// Настоящий сигнал (OnClientEvent, Event)
 		local Second = ItemsCount <= 0 and "" or `, {ParsedArgs}`

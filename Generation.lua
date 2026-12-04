@@ -122,20 +122,20 @@ function Generation:SetSwapsCallback(Callback: (Interface: table) -> ())
 	self.SwapsCallback = Callback
 end
 
-function Generation:GetBase(Module): (string, boolean)
+function Generation:GetBase(Module, Prefix: string?): (string, boolean)
 	local NoComments = Flags:GetFlagValue("NoComments")
-	local Header = self.Header
+	local Code = NoComments and "" or self.Header
 
-	local Code = NoComments and "" or Header
+	if Prefix then
+		Code ..= "\n" .. Prefix
+	end
 
-	--// Generate variables code
 	local Variables = Module.Parser:MakeVariableCode({
 		"Services", "Remote", "Variables"
 	}, NoComments)
 
 	local NoVariables = Variables == ""
 	Code ..= Variables
-
 	return Code, NoVariables
 end
 
@@ -253,6 +253,58 @@ end
 	return `{RemoteVariable}:{Method}({ParsedArgs})`
 end
 
+function Generation:GetNilCode(): string
+	return 'local function GetNil(Name, DebugId)\n\tfor _, Object in getnilinstances() do\n\t\tif Object.Name == Name and Object:GetDebugId() == DebugId then\n\t\t\treturn Object\n\t\tend\n\tend\nend\n\n'
+end
+
+function Generation:GetInstanceDebugId(Object: Instance): string
+	local Id
+	if Communication and Communication.GetDebugId then
+		local Ok, Result = pcall(function()
+			return Communication:GetDebugId(Object)
+		end)
+		if Ok and type(Result) == "string" and Result ~= "" then
+			Id = Result
+		end
+	end
+	if not Id then
+		local Ok, Result = pcall(function()
+			return Object:GetDebugId()
+		end)
+		Id = Ok and Result or "0"
+	end
+	return tostring(Id)
+end
+
+function Generation:LoadParser(ModuleUrl: string)
+	ParserModule = loadstring(game:HttpGet(ModuleUrl), "Parser")()
+
+	local Formatter = ParserModule.Modules.Formatter
+	if Formatter._SigmaNilInstancePatched then return end
+	Formatter._SigmaNilInstancePatched = true
+
+	local OriginalInstance = Formatter.Formats.Instance
+	Formatter.Formats.Instance = function(Self, Object, Config)
+		local Parent = Hook:Index(Object, "Parent")
+		if Parent ~= nil then
+			return OriginalInstance(Self, Object, Config)
+		end
+
+		local Name = Hook:Index(Object, "Name")
+		local DebugId = self:GetInstanceDebugId(Object)
+
+		Name = Name:gsub("\\", "\\\\"):gsub('"', '\\"')
+		DebugId = DebugId:gsub("\\", "\\\\"):gsub('"', '\\"')
+
+		if Self.Parser then
+			Self.Parser.NeedsGetNil = true
+		end
+
+		-- второй возврат true → Formatter сам сделает локальную переменную
+		return `GetNil("{Name}", "{DebugId}")`, true
+	end
+end
+
 --// Variables: %VariableName%
 function Generation:ApplyVariables(String: string, Variables: table, ...): string
 	for Variable, Value in Variables do
@@ -362,7 +414,7 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		DebugId = tostring(DebugId):gsub("\\", "\\\\"):gsub('"', '\\"')
 
 		RemoteValue = `GetNil("{Name}", "{DebugId}")`
-		GetNilCode = 'local function GetNil(Name, DebugId)\n\tfor _, Object in getnilinstances() do\n\t\tif Object.Name == Name and Object:GetDebugId() == DebugId then\n\t\t\treturn Object\n\t\tend\n\tend\nend\n\n'
+		GetNilCode = self:GetNilCode()
 	end
 
 	--// Create remote variable
@@ -391,11 +443,19 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		MetaMethod = MetaMethod
 	})
 	
-	--// Make code (GetNil-код идёт первым, чтобы remote-переменная его видела)
-	local Code = self:GetBase(Module)
+	local NeedsGetNil = IsNilParent
 	if GetNilCode then
-		Code = Code .. "\n" .. GetNilCode
+		GetNilCode = self:GetNilCode()   -- вместо дубля строки
 	end
+
+	-- CallCode генерируется ниже и может пометить NeedsGetNil через Parser
+	local CallCode = self:MakeCallCode({...}, MetaMethod)
+
+	if Module.Parser and Module.Parser.NeedsGetNil then
+		NeedsGetNil = true
+	end
+
+	local Code = self:GetBase(Module, NeedsGetNil and (GetNilCode or self:GetNilCode()) or nil)
 	return `{Code}\n{CallCode}`
 end
 

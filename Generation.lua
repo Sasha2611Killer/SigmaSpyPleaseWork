@@ -229,13 +229,23 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 
 	--// Firesignal script for client recieves
 	if IsReceive then
+		local Code = `-- This data was received from the server`
+
+		--// OnInvoke/OnClientInvoke — колбэк-свойство (функция), НЕ сигнал.
+		--// firesignal на нём падает; прямой вызов идёт через детур спая
+		--// и логируется как receive.
+		if Method == "OnInvoke" or Method == "OnClientInvoke" then
+			ParsedArgs = self:Indent(IndentString, Code)
+			Code ..= `\n{IndentString}{RemoteVariable}.{Method}({ParsedArgs})`
+			return Code
+		end
+
+		--// Настоящий сигнал (OnClientEvent, Event)
 		local Second = ItemsCount <= 0 and "" or `, {ParsedArgs}`
 		local Signal = `{RemoteVariable}.{Method}`
-
-		local Code = `-- This data was received from the server`
 		ParsedArgs = self:Indent(IndentString, Code)
 		Code ..= `\n{IndentString}firesignal({Signal}{Second})`
-		
+
 		return Code
 	end
 	

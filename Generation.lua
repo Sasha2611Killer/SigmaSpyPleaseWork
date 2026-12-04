@@ -232,10 +232,11 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 		local Second = ItemsCount <= 0 and "" or `, {ParsedArgs}`
 		local Signal = `{RemoteVariable}.{Method}`
 
-		local Code = `-- This data was received from the server`
-		ParsedArgs = self:Indent(IndentString, Code)
-		Code ..= `\n{IndentString}firesignal({Signal}{Second})`
-		
+		if Method == "OnInvoke" or Method == "OnClientInvoke" then
+    Code ..= `\n{IndentString}local Callback = getcallbackvalue({RemoteVariable}, "{Method}")`
+    Code ..= `\n{IndentString}Callback({ParsedArgs})`
+    return Code
+end
 		return Code
 	end
 	

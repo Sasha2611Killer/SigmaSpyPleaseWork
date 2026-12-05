@@ -261,10 +261,11 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 
 		return Code
 	end
-	
+
 	--// Remote invoke script
 	return `{RemoteVariable}:{Method}({ParsedArgs})`
 end
+
 
 --// Variables: %VariableName%
 function Generation:ApplyVariables(String: string, Variables: table, ...): string

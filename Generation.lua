@@ -229,22 +229,20 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 
 	--// Firesignal script for client recieves
 	if IsReceive then
-		local Code = `-- This data was received from the server`
-		ParsedArgs = self:Indent(IndentString, Code)
+		local Comment = `-- This data was received from the server`
 
-		--// OnInvoke/OnClientInvoke — колбэк-свойство (функция), НЕ сигнал.
-		--// firesignal на нём падает с "Error running script". Достаём колбэк
-		--// через getcallbackvalue, зовём напрямую — вызов пройдёт через
-		--// детур спая и сам залогируется как receive.
+		--// OnInvoke/OnClientInvoke — колбэк-свойство (функция), НЕ сигнал
 		if Method == "OnInvoke" or Method == "OnClientInvoke" then
+			local Code = self:Indent(IndentString, Comment)
 			Code ..= `\n{IndentString}local Callback = getcallbackvalue({RemoteVariable}, "{Method}")`
 			Code ..= `\n{IndentString}if typeof(Callback) ~= "function" then return warn("{Method} is not set") end`
 			Code ..= `\n{IndentString}local Result = table.pack(Callback({ParsedArgs}))`
 
-			--// Ожидаемый результат из захваченных ReturnValues
+			--// ExpectedResult: только массив, без служебного n
 			local ReturnValues = Data.ReturnValues
 			if type(ReturnValues) == "table" and (ReturnValues.n or 0) > 0 then
-				local Packed = table.pack(table.unpack(ReturnValues, 1, ReturnValues.n or #ReturnValues))
+				local Packed = table.pack(table.unpack(ReturnValues, 1, ReturnValues.n))
+				Packed.n = nil -- иначе распарсится как именованное поле "n = 2"
 				local ParsedReturns = Parser:ParseTableIntoString({
 					NoBrackets = true,
 					Table = Packed,
@@ -255,6 +253,14 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 
 			return Code
 		end
+
+		--// Настоящий сигнал (OnClientEvent, Event)
+		local Second = ItemsCount <= 0 and "" or `, {ParsedArgs}`
+		local Code = self:Indent(IndentString, Comment)
+		Code ..= `\n{IndentString}firesignal({RemoteVariable}.{Method}{Second})`
+
+		return Code
+	end
 
 		--// Настоящий сигнал (OnClientEvent, Event)
 		local Second = ItemsCount <= 0 and "" or `, {ParsedArgs}`

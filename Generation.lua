@@ -416,7 +416,19 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		NoVariables = true
 	})
 
+	local function PathToCode(FullName: string): string
+	local Out = { "game" }
+	for _, Part in string.split(FullName, ".") do
+		local Escaped = Part:gsub("\\", "\\\\"):gsub('"', '\\"')
+		table.insert(Out, `["{Escaped}"]`)
+	end
+	return table.concat(Out, "")
+end
+
 	if IsNilParent then
+		if type(Data.RemotePath) == "string" and Data.RemotePath ~= "" then
+		RemoteValue = PathToCode(Data.RemotePath)
+		else
 		--// GetDebugId: через Communication, с fallback на прямой вызов
 		local DebugId = nil
 		if Communication and Communication.GetDebugId then

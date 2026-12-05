@@ -1753,7 +1753,8 @@ end
 	local Id = Data.Id
 	local Timestamp = Data.Timestamp
 	local IsExploit = Data.IsExploit
-	
+
+				
 	local IsNilParent = Hook:Index(Remote, "Parent") == nil
 	local RemoteData = Process:GetRemoteData(Id)
 
@@ -1780,6 +1781,9 @@ end
     "IsActor =", Data.IsActor,
     "| typeof(Remote) =", typeof(Data.Remote),
     "| ref =", typeof(Process:GetRemoteRef(Data.Id)))
+
+	print(("[DBG][UI] Method = %s | IsActor = %s | ref = %s"):format(
+	tostring(Data.Method), tostring(Data.IsActor), tostring(ref ~= nil and "Instance" or nil)))
 
     --// Excluded check
     if RemoteData.Excluded then return end

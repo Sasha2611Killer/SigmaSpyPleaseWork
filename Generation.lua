@@ -636,3 +636,4 @@ function Generation:DumpLogs(Logs: table): string
 end
 
 return Generation
+end

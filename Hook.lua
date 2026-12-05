@@ -765,14 +765,12 @@ end
 function Hook:HookRemoteIndexes()
 	local RemoteClassData = Process.RemoteClassData
 	for ClassName, Data in RemoteClassData do
-		for _, MethodName in Data.Send do
-			local Ok, Err = pcall(function()
-				self:HookRemoteTypeIndex(ClassName, MethodName)
-			end)
-			if not Ok then
-				warn(("[Sigma] хук %s.%s не встал (%s)"):format(
-					ClassName, MethodName, tostring(Err)))
-			end
+		local Ok, Err = pcall(function()
+			self:HookRemoteTypeIndex(ClassName, Data.Send[1])
+		end)
+		if not Ok then
+			warn(("[Sigma] хук %s.%s не встал (%s)"):format(
+				ClassName, Data.Send[1], tostring(Err)))
 		end
 	end
 end
@@ -1008,6 +1006,11 @@ function Hook:ConnectClientRecive(Remote)
     local IsRemoteFunction = ClassData.IsRemoteFunction
 	local NoReciveHook = ClassData.NoReciveHook
     local Method = ClassData.Receive[1]
+	if Config and Config.Debug then
+		print(("[Sigma][Recv] connect %s.%s | actor=%s"):format(
+			Remote:GetFullName(), Method,
+			tostring(Process.ExtraData and Process.ExtraData.IsActor)))
+	end
 
 	--// Check if the Recive should be hooked
 	if NoReciveHook then return end

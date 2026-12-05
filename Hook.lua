@@ -924,7 +924,7 @@ function Hook:HookClientInvoke(Remote, Method, Callback)
 	if Success and TryHook(Function) then return end
 
 	task.spawn(function()
-		while true do
+		for _ = 1, 100 do -- ~10 секунд, дальше только __newindex-путь
 			task.wait(0.1)
 			local Ok, Fn = pcall(getcallbackvalue, Remote, Method)
 			if Ok and TryHook(Fn) then
@@ -935,14 +935,15 @@ function Hook:HookClientInvoke(Remote, Method, Callback)
 end
 
 function Hook:WrapReceiveCallback(Remote, Method, Function)
+	if typeof(Function) ~= "function" then return Function end
 	if HookedInvokeCallbacks[Function] then
-		return Function -- уже обёрнут, не суём обёртку в обёртку
+		return Function
 	end
 
 	local OriginalFunc = clonefunction(Function)
-	HookedInvokeCallbacks[Function] = true
 
-	return function(...)
+	local Wrapped
+	Wrapped = function(...)
 		local Pass = function(_Remote, ...)
 			return OriginalFunc(...)
 		end
@@ -955,6 +956,14 @@ function Hook:WrapReceiveCallback(Remote, Method, Function)
 		}, Remote, ...))
 		return table.unpack(Results, 1, Results.n)
 	end
+
+	--// [FIX] getcallbackvalue будет возвращать именно ОБЁРТКУ.
+	--// Регистрируем её, иначе поллер в HookClientInvoke захукает
+	--// обёртку повторно → двойной ProcessRemote на каждый вызов.
+	HookedInvokeCallbacks[Wrapped] = true
+	HookedInvokeCallbacks[OriginalFunc] = true
+
+	return Wrapped
 end
 
 --// Перехват записи OnClientInvoke / OnInvoke.
@@ -1083,13 +1092,20 @@ function Hook:BeginService(Libraries, ExtraData, ChannelId, ...)
 			ProcessLib:SetNewReturnSpoofs(Spoofs)
 		end,
 		["BeginHooks"] = function(Config)
-			--// [DIAG] видно, дошёл ли Yes до этого места
 			print("[Sigma][Patch] BeginHooks fired, PatchFunctions =", tostring(Config.PatchFunctions))
 
 			if Config.PatchFunctions then
 				self:PatchFunctions()
 			end
 			self:BeginHooks()
+
+			--// [FIX] Акторы: без этого существующие на момент загрузки
+			--// OnClientInvoke/OnInvoke/Event в акторе никогда не хукаются
+			--// (ловились только назначенные ПОСЛЕ BeginHooks через __newindex)
+			if ExtraData and ExtraData.IsActor then
+				self:LoadReceiveHooks()
+			end
+
 			Communication:ConsolePrint("Hooks loaded")
 		end
 	})

@@ -765,12 +765,14 @@ end
 function Hook:HookRemoteIndexes()
 	local RemoteClassData = Process.RemoteClassData
 	for ClassName, Data in RemoteClassData do
-		local Ok, Err = pcall(function()
-			self:HookRemoteTypeIndex(ClassName, Data.Send[1])
-		end)
-		if not Ok then
-			warn(("[Sigma] хук %s.%s не встал (%s) — вызовы ловит __namecall"):format(
-				ClassName, Data.Send[1], tostring(Err)))
+		for _, MethodName in Data.Send do
+			local Ok, Err = pcall(function()
+				self:HookRemoteTypeIndex(ClassName, MethodName)
+			end)
+			if not Ok then
+				warn(("[Sigma] хук %s.%s не встал (%s)"):format(
+					ClassName, MethodName, tostring(Err)))
+			end
 		end
 	end
 end

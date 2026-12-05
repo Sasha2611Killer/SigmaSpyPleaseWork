@@ -762,12 +762,18 @@ print("[DBG] ProcessRemote:", Data.Method, "MetaMethod:", Data.MetaMethod, "IsAc
         end
     end
 
+		--// Process:ProcessRemote, в Merge-блок
+	local OkPath, RemotePath = pcall(function()
+		return Remote:GetFullName()
+	end)
+
     local CallingScript = getcallingscript()
    local IsActorCall = self.ExtraData and self.ExtraData.IsActor
 	self:Merge(Data, {
 		Remote = IsActorCall and Remote or cloneref(Remote),
 		ClassName = ClassName,
 		RemoteName = Hook:Index(Remote, "Name"),
+		RemotePath = OkPath and RemotePath or nil,
 		CallingScript = CallingScript,
 		CallingFunction = CallingFunction,
 		SourceScript = SourceScript or CallingScript,

@@ -252,16 +252,16 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 
 			--// ExpectedResult: только массив, без служебного n
 			local ReturnValues = Data.ReturnValues
-if type(ReturnValues) == "table" and (ReturnValues.n or 0) > 0 then
-    -- Просто парсим таблицу целиком, без вырезания скобок
-    local ParsedReturns = Parser:ParseTableIntoString({
-        Table = ReturnValues,
-        Indent = Indent
-    })
-    
-    -- Если парсер вернул результат в фигурных скобках, просто присваиваем его
-    Code ..= `\n{IndentString}local ExpectedResult = {ParsedReturns}`
-end
+			if type(ReturnValues) == "table" and (ReturnValues.n or 0) > 0 then
+				local Packed = table.pack(table.unpack(ReturnValues, 1, ReturnValues.n))
+				Packed.n = nil -- иначе распарсится как именованное поле "n = 2"
+				local ParsedReturns = Parser:ParseTableIntoString({
+					NoBrackets = true,
+					Table = Packed,
+					Indent = Indent
+				})
+				Code ..= `\n{IndentString}local ExpectedResult = table.pack({ParsedReturns})`
+			end
 
 			return Code
 		end

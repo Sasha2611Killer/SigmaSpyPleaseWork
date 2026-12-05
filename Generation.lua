@@ -229,23 +229,13 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 
 	--// Firesignal script for client recieves
 	if IsReceive then
-		local Code = `-- This data was received from the server`
-
-		--// OnInvoke/OnClientInvoke — это callback-значение (функция), НЕ сигнал.
-		--// firesignal на нём падает, а чтение Remote[Method] движок может
-		--// запрещать ("get is not available"). Поэтому Cobalt-style:
-		--// getcallbackvalue(Remote, Method) + прямой вызов.
-		if Method == "OnInvoke" or Method == "OnClientInvoke" then
-			Code ..= `\n{IndentString}local Callback = getcallbackvalue({RemoteVariable}, "{Method}")`
-			Code ..= `\n{IndentString}Callback({ParsedArgs})`
-			return Code
-		end
-
-		--// Настоящий сигнал (OnClientEvent, Event)
 		local Second = ItemsCount <= 0 and "" or `, {ParsedArgs}`
 		local Signal = `{RemoteVariable}.{Method}`
-		Code ..= `\n{IndentString}firesignal({Signal}{Second})`
 
+		local Code = `-- This data was received from the server`
+		ParsedArgs = self:Indent(IndentString, Code)
+		Code ..= `\n{IndentString}firesignal({Signal}{Second})`
+		
 		return Code
 	end
 	

@@ -229,13 +229,38 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 
 	--// Firesignal script for client recieves
 	if IsReceive then
-		local Second = ItemsCount <= 0 and "" or `, {ParsedArgs}`
-		local Signal = `{RemoteVariable}.{Method}`
-
 		local Code = `-- This data was received from the server`
 		ParsedArgs = self:Indent(IndentString, Code)
+
+		--// OnInvoke/OnClientInvoke — колбэк-свойство (функция), НЕ сигнал.
+		--// firesignal на нём падает с "Error running script". Достаём колбэк
+		--// через getcallbackvalue, зовём напрямую — вызов пройдёт через
+		--// детур спая и сам залогируется как receive.
+		if Method == "OnInvoke" or Method == "OnClientInvoke" then
+			Code ..= `\n{IndentString}local Callback = getcallbackvalue({RemoteVariable}, "{Method}")`
+			Code ..= `\n{IndentString}if typeof(Callback) ~= "function" then return warn("{Method} is not set") end`
+			Code ..= `\n{IndentString}local Result = table.pack(Callback({ParsedArgs}))`
+
+			--// Ожидаемый результат из захваченных ReturnValues
+			local ReturnValues = Data.ReturnValues
+			if type(ReturnValues) == "table" and (ReturnValues.n or 0) > 0 then
+				local Packed = table.pack(table.unpack(ReturnValues, 1, ReturnValues.n or #ReturnValues))
+				local ParsedReturns = Parser:ParseTableIntoString({
+					NoBrackets = true,
+					Table = Packed,
+					Indent = Indent
+				})
+				Code ..= `\n{IndentString}local ExpectedResult = table.pack({ParsedReturns})`
+			end
+
+			return Code
+		end
+
+		--// Настоящий сигнал (OnClientEvent, Event)
+		local Second = ItemsCount <= 0 and "" or `, {ParsedArgs}`
+		local Signal = `{RemoteVariable}.{Method}`
 		Code ..= `\n{IndentString}firesignal({Signal}{Second})`
-		
+
 		return Code
 	end
 	

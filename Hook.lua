@@ -1115,10 +1115,6 @@ function Hook:BeginService(Libraries, ExtraData, ChannelId, ...)
 	--// Process configuration
 	ProcessLib:SetChannel(Channel, IsWrapped)
 	ProcessLib:SetExtraData(ExtraData)
-	ProcessLib:RegisterProtectedDebugId(IsWrapped and Channel.Channel or Channel)
-	if Communication.DebugIdRemote then
-		ProcessLib:RegisterProtectedDebugId(Communication.DebugIdRemote)
-	end																						
 
 	--// Hook configuration
 	self:Init(InitData)

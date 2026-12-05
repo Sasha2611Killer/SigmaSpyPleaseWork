@@ -103,10 +103,15 @@ local WrappedChannel = false
 
 local SigmaENV = getfenv(1)
 
+--// Process
+ProtectedDebugIds = {}
+
+
 type Event = RemoteEvent | RemoteFunction | UnreliableRemoteEvent | BindableEvent | BindableFunction
 local InstanceCreatedRemotes: typeof(setmetatable({} :: {[Event]: true}, {__mode = "k"})) = setmetatable({}, {
     __mode = "k"
 })
+
 
 function Process:Merge(Base: table, New: table)
     if not New then return end
@@ -313,11 +318,20 @@ function Process:GetClassData(Remote: Instance): table?
     return RemoteClassData[ClassName]
 end
 
-function Process:IsProtectedRemote(Remote: Instance): boolean
-    local IsDebug = Remote == Communication.DebugIdRemote
-    local IsChannel = Remote == (WrappedChannel and Channel.Channel or Channel)
+function Process:RegisterProtectedDebugId(Remote)
+	local Ok, Id = pcall(function() return Remote:GetDebugId() end)
+	if Ok and type(Id) == "string" then
+		self.ProtectedDebugIds[Id] = true
+	end
+end
 
-    return IsDebug or IsChannel
+function Process:IsProtectedRemote(Remote: Instance): boolean
+	if Remote == Communication.DebugIdRemote then return true end
+	if Remote == (WrappedChannel and Channel.Channel or Channel) then return true end
+
+	-- кросс-стейт: инстанс чужого state не совпадёт по ссылке — сравниваем по DebugId
+	local Ok, Id = pcall(function() return Remote:GetDebugId() end)
+	return Ok and self.ProtectedDebugIds[Id] == true
 end
 
 function Process:RemoteAllowed(Remote: Event, TransferType: string, Method: string?): boolean?

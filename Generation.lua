@@ -358,52 +358,61 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 	local Variables = Module.Variables
 	local Formatter = Module.Formatter
 
-	--// Pre-render variables
-	Variables:PrerenderVariables(Args, {"Instance"})
-	local NilParentArgs = {}
-	do
-		local Seen = {}
-		local function Scan(Value)
-			if typeof(Value) == "Instance" then
-				if Seen[Value] then return end
-				Seen[Value] = true
-				if Hook:Index(Value, "Parent") == nil then
-					table.insert(NilParentArgs, Value)
-				end
-			elseif type(Value) == "table" then
-				for _, Sub in next, Value do
-					Scan(Sub)
-				end
+	--// [NIL-SWAP] Instance-значения с Parent == nil (Args И ReturnValues).
+	--// Formatter печатает их криво: обрезок ["Name"] или nil → весь
+	--// сгенерированный скрипт не компилируется. Меняем на текстовые
+	--// токены ДО парсинга, после генерации токены → GetNil("Name", "Id").
+	local NilTokens = {}
+	local NilIndex = 0
+
+	local function SwapNilInstances(Value, Seen)
+		if typeof(Value) == "Instance" then
+			if Hook:Index(Value, "Parent") ~= nil then
+				return Value -- живой родитель — путь построится сам
 			end
-		end
-		Scan(Args)
-	end
 
-	if #NilParentArgs > 0 then
-		local Swaps = self:GetSwaps()
-		for _, Inst in next, NilParentArgs do
-			local Name = Hook:Index(Inst, "Name")
-			Name = Name:gsub("\\", "\\\\"):gsub('"', '\\"')
+			NilIndex += 1
+			local Name = tostring(Hook:Index(Value, "Name"))
 			local OkId, DebugId = pcall(function()
-				return Inst:GetDebugId()
+				return Value:GetDebugId()
 			end)
-			Swaps[Inst] = { Value = `GetNil("{Name}", "{OkId and DebugId or "0"}")` }
+
+			Name = Name:gsub("\\", "\\\\"):gsub('"', '\\"')
+			local Token = `@@SIGMA_GETNIL_{NilIndex}@@`
+			NilTokens[Token] = `GetNil("{Name}", "{OkId and tostring(DebugId) or "0"}")`
+			return Token
+		elseif type(Value) == "table" then
+			Seen = Seen or {}
+			if Seen[Value] then return Value end
+			Seen[Value] = true
+
+			local New = {}
+			for Key, Sub in next, Value do
+				New[SwapNilInstances(Key, Seen)] = SwapNilInstances(Sub, Seen)
+			end
+			return New
 		end
-		Module = self:NewParser({
-			Swaps = Swaps,
-			NoVariables = Flags and Flags:GetFlagValue("NoVariables") or false,
-		})
+		return Value
 	end
 
-	--// Nil-parented remote: Cobalt-style GetNil lookup через getnilinstances.
-	--// Обычный путь к remote с parent == nil в другой сессии не сработает.
+	Args = SwapNilInstances(Args)
+	Data.Args = Args
+
+	local ReturnValues = Data.ReturnValues
+	if type(ReturnValues) == "table" then
+		Data.ReturnValues = SwapNilInstances(ReturnValues)
+	end
+
+	--// Pre-render variables (уже с подставленными токенами)
+	Variables:PrerenderVariables(Args, {"Instance"})
+
+	--// Nil-parented remote: Cobalt-style GetNil lookup через getnilinstances
 	local GetNilCode = nil
 	local RemoteValue = Formatter:Format(Remote, {
 		NoVariables = true
 	})
 
 	if IsNilParent then
-		--// GetDebugId: через Communication, с fallback на прямой вызов
 		local DebugId = nil
 		if Communication and Communication.GetDebugId then
 			DebugId = Communication:GetDebugId(Remote)
@@ -416,15 +425,16 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		end
 
 		local Name = Hook:Index(Remote, "Name")
-
-		--// Экранирование кавычек и слэшей
 		Name = Name:gsub("\\", "\\\\"):gsub('"', '\\"')
 		DebugId = tostring(DebugId):gsub("\\", "\\\\"):gsub('"', '\\"')
 
 		RemoteValue = `GetNil("{Name}", "{DebugId}")`
-		if not GetNilCode and #NilParentArgs > 0 then
-		GetNilCode = 'local function GetNil(Name, DebugId)\n\tfor _, Object in getnilinstances() do\n\t\tif Object.Name == Name and Object:GetDebugId() == DebugId then\n\t\t\treturn Object\n\t\tend\n\tend\nend\n\n'
 	end
+
+	--// [КЛЮЧЕВОЕ] GetNil нужен ВСЕГДА, когда есть хоть один нил-парент:
+	--// у самого remote ИЛИ в аргументах/возвратах (условие — ИЛИ, не И)
+	if IsNilParent or NilIndex > 0 then
+		GetNilCode = 'local function GetNil(Name, DebugId)\n\tfor _, Object in getnilinstances() do\n\t\tif Object.Name == Name and Object:GetDebugId() == DebugId then\n\t\t\treturn Object\n\t\tend\n\tend\nend\n\n'
 	end
 
 	--// Create remote variable
@@ -452,13 +462,23 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		},
 		MetaMethod = MetaMethod
 	})
-	
-	--// Make code (GetNil-код идёт первым, чтобы remote-переменная его видела)
-	local Code = self:GetBase(Module)
-	if GetNilCode then
-		Code = Code .. "\n" .. GetNilCode
+
+	--// [КЛЮЧЕВОЕ] GetNil-код идёт ПЕРВЫМ: remote-переменная уже вызывает
+	--// GetNil(...) в строке своего объявления — определение функции
+	--// обязано быть ВЫШЕ строки вызова
+	local Code = GetNilCode or ""
+	Code ..= self:GetBase(Module)
+
+	local FullCode = `{Code}\n{CallCode}`
+
+	--// Токены в сгенерированном коде всегда в двойных кавычках (строковый
+	--// литерал) — заменяем вместе с кавычками на вызов GetNil(...)
+	for Token, Replacement in next, NilTokens do
+		FullCode = FullCode:gsub('"' .. Token .. '"', Replacement)
+		FullCode = FullCode:gsub(Token, Replacement) -- страховка
 	end
-	return `{Code}\n{CallCode}`
+
+	return FullCode
 end
 
 function Generation:ConnectionsTable(Signal: RBXScriptSignal): table

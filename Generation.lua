@@ -252,16 +252,18 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 
 			--// ExpectedResult: только массив, без служебного n
 			local ReturnValues = Data.ReturnValues
-			if type(ReturnValues) == "table" and (ReturnValues.n or 0) > 0 then
-				local Packed = table.pack(table.unpack(ReturnValues, 1, ReturnValues.n))
-				Packed.n = nil -- иначе распарсится как именованное поле "n = 2"
-				local ParsedReturns = Parser:ParseTableIntoString({
-					NoBrackets = true,
-					Table = Packed,
-					Indent = Indent
-				})
-				Code ..= `\n{IndentString}local ExpectedResult = table.pack({ParsedReturns})`
-			end
+if type(ReturnValues) == "table" and (ReturnValues.n or 0) > 0 then
+    local Packed = table.pack(table.unpack(ReturnValues, 1, ReturnValues.n))
+    Packed.n = nil -- иначе распарсится как именованное поле "n = 2"
+    
+    local ParsedReturns = Parser:ParseTableIntoString({
+        Table = Packed, -- Убрали NoBrackets = true
+        Indent = Indent
+    })
+    
+    -- Теперь ParsedReturns уже с фигурными скобками, лишний table.pack не нужен
+    Code ..= `\n{IndentString}local ExpectedResult = {ParsedReturns}`
+end
 
 			return Code
 		end

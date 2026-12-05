@@ -348,6 +348,40 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 
 	--// Pre-render variables
 	Variables:PrerenderVariables(Args, {"Instance"})
+	local NilParentArgs = {}
+	do
+		local Seen = {}
+		local function Scan(Value)
+			if typeof(Value) == "Instance" then
+				if Seen[Value] then return end
+				Seen[Value] = true
+				if Hook:Index(Value, "Parent") == nil then
+					table.insert(NilParentArgs, Value)
+				end
+			elseif type(Value) == "table" then
+				for _, Sub in next, Value do
+					Scan(Sub)
+				end
+			end
+		end
+		Scan(Args)
+	end
+
+	if #NilParentArgs > 0 then
+		local Swaps = self:GetSwaps()
+		for _, Inst in next, NilParentArgs do
+			local Name = Hook:Index(Inst, "Name")
+			Name = Name:gsub("\\", "\\\\"):gsub('"', '\\"')
+			local OkId, DebugId = pcall(function()
+				return Inst:GetDebugId()
+			end)
+			Swaps[Inst] = { Value = `GetNil("{Name}", "{OkId and DebugId or "0"}")` }
+		end
+		Module = self:NewParser({
+			Swaps = Swaps,
+			NoVariables = Flags and Flags:GetFlagValue("NoVariables") or false,
+		})
+	end
 
 	--// Nil-parented remote: Cobalt-style GetNil lookup через getnilinstances.
 	--// Обычный путь к remote с parent == nil в другой сессии не сработает.
@@ -376,7 +410,9 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		DebugId = tostring(DebugId):gsub("\\", "\\\\"):gsub('"', '\\"')
 
 		RemoteValue = `GetNil("{Name}", "{DebugId}")`
+		if not GetNilCode and #NilParentArgs > 0 then
 		GetNilCode = 'local function GetNil(Name, DebugId)\n\tfor _, Object in getnilinstances() do\n\t\tif Object.Name == Name and Object:GetDebugId() == DebugId then\n\t\t\treturn Object\n\t\tend\n\tend\nend\n\n'
+	end
 	end
 
 	--// Create remote variable

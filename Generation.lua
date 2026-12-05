@@ -111,6 +111,18 @@ end
 
 function Generation:LoadParser(ModuleUrl: string)
 	ParserModule = loadstring(game:HttpGet(ModuleUrl), "Parser")()
+
+	--// [FIX] Parser падает "attempt to index nil with 'gsub'" в MakeName,
+	--// если в аргументах (актор-логи) значение без валидного Name
+	local Formatter = ParserModule.Modules.Formatter
+	local OldMakeName = Formatter.MakeName
+	Formatter.MakeName = function(self, Object)
+		local Ok, Result = pcall(OldMakeName, self, Object)
+		if Ok and type(Result) == "string" and Result ~= "" then
+			return Result
+		end
+		return "Value"
+	end
 end
 
 function Generation:MakeValueSwapsTable(): table

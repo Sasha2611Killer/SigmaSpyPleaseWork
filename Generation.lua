@@ -201,6 +201,7 @@ type CallInfo = {
 	RemoteVariable: string,
 	Module: table
 }
+
 function Generation:CallRemoteScript(Data, Info: CallInfo): string
 	local IsReceive = Data.IsReceive
 	local Method = Data.Method
@@ -357,6 +358,15 @@ function Generation:MakeCallCode(ScriptType: string, Data: ScriptData): string
 	return Compile(Template)
 end
 
+local function PathToCode(FullName: string): string
+	local Out = { "game" }
+	for _, Part in string.split(FullName, ".") do
+		local Escaped = Part:gsub("\\", "\\\\"):gsub('"', '\\"')
+		table.insert(Out, `["{Escaped}"]`)
+	end
+	return table.concat(Out, "")
+end
+
 function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): string
 	--// Unpack data
 	local Remote = Data.Remote
@@ -416,43 +426,31 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		NoVariables = true
 	})
 
-	local function PathToCode(FullName: string): string
-	local Out = { "game" }
-	for _, Part in string.split(FullName, ".") do
-		local Escaped = Part:gsub("\\", "\\\\"):gsub('"', '\\"')
-		table.insert(Out, `["{Escaped}"]`)
-	end
-	return table.concat(Out, "")
-end
-
 	if IsNilParent then
-		if type(Data.RemotePath) == "string" and Data.RemotePath ~= "" then
-		RemoteValue = PathToCode(Data.RemotePath)
-		else
-		--// GetDebugId: через Communication, с fallback на прямой вызов
-		local DebugId = nil
-		if Communication and Communication.GetDebugId then
-			DebugId = Communication:GetDebugId(Remote)
-		end
-		if not DebugId then
-			local Ok, Result = pcall(function()
-				return Remote:GetDebugId()
-			end)
-			DebugId = Ok and Result or "0"
-		end
+    if type(Data.RemotePath) == "string" and Data.RemotePath ~= "" then
+        RemoteValue = PathToCode(Data.RemotePath)
+    else
+        local DebugId = nil
+        if Communication and Communication.GetDebugId then
+            DebugId = Communication:GetDebugId(Remote)
+        end
+        if not DebugId then
+            local Ok, Result = pcall(function()
+                return Remote:GetDebugId()
+            end)
+            DebugId = Ok and Result or "0"
+        end
 
-		local Name = Hook:Index(Remote, "Name")
+        local Name = Hook:Index(Remote, "Name")
+        Name = Name:gsub("\\", "\\\\"):gsub('"', '\\"')
+        DebugId = tostring(DebugId):gsub("\\", "\\\\"):gsub('"', '\\"')
 
-		--// Экранирование кавычек и слэшей
-		Name = Name:gsub("\\", "\\\\"):gsub('"', '\\"')
-		DebugId = tostring(DebugId):gsub("\\", "\\\\"):gsub('"', '\\"')
-
-		RemoteValue = `GetNil("{Name}", "{DebugId}")`
-		if NeedsGetNil then
-		GetNilCode = 'local function GetNil(Name, DebugId)\n\tfor _, Object in getnilinstances() do\n\t\tif Object.Name == Name and Object:GetDebugId() == DebugId then\n\t\t\treturn Object\n\t\tend\n\tend\nend\n\n'
-	       end
-	   end
-	end
+        RemoteValue = `GetNil("{Name}", "{DebugId}")`
+        if NeedsGetNil then
+            GetNilCode = 'local function GetNil(Name, DebugId)\n\tfor _, Object in getnilinstances() do\n\t\tif Object.Name == Name and Object:GetDebugId() == DebugId then\n\t\t\treturn Object\n\t\tend\n\tend\nend\n\n'
+        end
+    end  -- ← закрывает else
+end
 
 	--// Create remote variable
 	local RemoteVariable = Variables:MakeVariable({

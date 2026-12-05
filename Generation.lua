@@ -252,19 +252,32 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 
 			--// ExpectedResult: только массив, без служебного n
 			local ReturnValues = Data.ReturnValues
-			if type(ReturnValues) == "table" and (ReturnValues.n or 0) > 0 then
-				local Packed = table.pack(table.unpack(ReturnValues, 1, ReturnValues.n))
-				Packed.n = nil -- иначе распарсится как именованное поле "n = 2"
-				local ParsedReturns = Parser:ParseTableIntoString({
-					NoBrackets = true,
-					Table = Packed,
-					Indent = Indent
-				})
-				Code ..= `\n{IndentString}local ExpectedResult = table.pack({ParsedReturns})`
-			end
-
-			return Code
+	if type(ReturnValues) == "table" and (ReturnValues.n or 0) > 0 then
+		-- плотный массив 1..n: table.pack-таблицы (пропуски ключей,
+		-- строки с пробелами) парсер уводит в dict-формат ["..."]
+		local Packed = table.create(ReturnValues.n)
+		for Index = 1, ReturnValues.n do
+			Packed[Index] = ReturnValues[Index]
 		end
+
+		local OkParse, ParsedReturns = pcall(function()
+			return Parser:ParseTableIntoString({
+				NoBrackets = true,
+				Table = Packed,
+				Indent = Indent
+			})
+		end)
+
+		if OkParse and type(ParsedReturns) == "string" and ParsedReturns ~= "" then
+			local Line = `\n{IndentString}local ExpectedResult = table.pack({ParsedReturns})`
+			-- синтаксическая валидация: кривой парс не должен ронять весь скрипт
+			if pcall(loadstring, Line) then
+				Code ..= Line
+			end
+		end
+
+		return Code
+	end
 
 		--// Настоящий сигнал (OnClientEvent, Event)
 		local Second = ItemsCount <= 0 and "" or `, {ParsedArgs}`
@@ -398,6 +411,7 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 	--// Nil-parented remote: Cobalt-style GetNil lookup через getnilinstances.
 	--// Обычный путь к remote с parent == nil в другой сессии не сработает.
 	local GetNilCode = nil
+	local NeedsGetNil = IsNilParent or #NilParentArgs > 0
 	local RemoteValue = Formatter:Format(Remote, {
 		NoVariables = true
 	})
@@ -422,7 +436,7 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		DebugId = tostring(DebugId):gsub("\\", "\\\\"):gsub('"', '\\"')
 
 		RemoteValue = `GetNil("{Name}", "{DebugId}")`
-		if not GetNilCode and #NilParentArgs > 0 then
+		if NeedsGetNil then
 		GetNilCode = 'local function GetNil(Name, DebugId)\n\tfor _, Object in getnilinstances() do\n\t\tif Object.Name == Name and Object:GetDebugId() == DebugId then\n\t\t\treturn Object\n\t\tend\n\tend\nend\n\n'
 	end
 	end

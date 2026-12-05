@@ -261,14 +261,6 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 
 		return Code
 	end
-
-		--// Настоящий сигнал (OnClientEvent, Event)
-		local Second = ItemsCount <= 0 and "" or `, {ParsedArgs}`
-		local Signal = `{RemoteVariable}.{Method}`
-		Code ..= `\n{IndentString}firesignal({Signal}{Second})`
-
-		return Code
-	end
 	
 	--// Remote invoke script
 	return `{RemoteVariable}:{Method}({ParsedArgs})`

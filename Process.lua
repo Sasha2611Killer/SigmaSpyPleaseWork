@@ -87,6 +87,20 @@ local Process = {
 	RemoteRefs = setmetatable({}, {__mode = "v"})
 }
 
+local MethodAliases = {}
+do
+	for _, ClassData in Process.RemoteClassData do
+		for _, M in ClassData.Send do
+			local Key = M:lower()
+			if not MethodAliases[Key] then MethodAliases[Key] = M end
+		end
+		for _, M in ClassData.Receive do
+			local Key = M:lower()
+			if not MethodAliases[Key] then MethodAliases[Key] = M end
+		end
+	end
+end
+
 --// Modules
 local Hook
 local Communication
@@ -673,6 +687,8 @@ end)
 
 function Process:ProcessRemote(Data: RemoteData, Remote, ...): table?
 	local Method = Data.Method
+	Method = MethodAliases[Method:lower()] or Method
+	Data.Method = Method
     local TransferType = Data.TransferType
     local IsReceive = Data.IsReceive
 

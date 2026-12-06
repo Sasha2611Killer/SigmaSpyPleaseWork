@@ -8,7 +8,7 @@ type RemoteData = {
 	MetaMethod: string,
 	Args: table,
 	Method: string,
-    TransferType: string,
+	TransferType: string,
 	ValueReplacements: table,
 	NoVariables: boolean?
 }
@@ -74,7 +74,7 @@ local function Merge(Base: table, New: table?)
 end
 
 function Generation:Init(Data: table)
-    local Modules = Data.Modules
+	local Modules = Data.Modules
 	local Configuration = Modules.Configuration
 
 	--// Modules
@@ -82,7 +82,7 @@ function Generation:Init(Data: table)
 	Hook = Modules.Hook
 	Flags = Modules.Flags
 	Communication = Modules.Communication
-	
+
 	--// Import parser
 	local ParserUrl = Configuration.ParserUrl
 	self:LoadParser(ParserUrl)
@@ -295,368 +295,369 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 				Code ..= `\n{IndentString}local ExpectedResult = table.pack({Expected})`
 			end
 			return Code
+			end
 		end
 
-	--// Remote invoke script
-	return `{RemoteVariable}:{Method}({ParsedArgs})`
-end
-
-
---// Variables: %VariableName%
-function Generation:ApplyVariables(String: string, Variables: table, ...): string
-	for Variable, Value in Variables do
-		--// Invoke value function
-		if typeof(Value) == "function" then
-			Value = Value(...)
-		end
-
-		String = String:gsub(`%%{Variable}%%`, function()
-			return Value
-		end)
+		--// Remote invoke script
+		return `{RemoteVariable}:{Method}({ParsedArgs})`
 	end
-	return String
-end
 
-function Generation:MakeIndent(Indent: number)
-	return string.rep("	", Indent)
-end
 
-type ScriptData = {
-	Variables: table,
-	MetaMethod: string
-}
-function Generation:MakeCallCode(ScriptType: string, Data: ScriptData): string
-	local ScriptTemplates = self.ScriptTemplates
-	local Template = ScriptTemplates[ScriptType]
-
-	assert(Template, `{ScriptType} is not a valid script type!`)
-
-	local Variables = Data.Variables
-	local MetaMethod = Data.MetaMethod
-	local MetaMethods = {"__index", "__namecall", "Connect"}
-
-	local function Compile(Template: table): string
-		local Out = ""
-
-		for Key, Value in next, Template do
-			--// MetaMethod check
-			local IsMetaTypeOnly = table.find(MetaMethods, Key)
-			if IsMetaTypeOnly then
-				if Key == MetaMethod then
-					local Line = Compile(Value)
-					Out ..= Line
-				end
-				continue
+	--// Variables: %VariableName%
+	function Generation:ApplyVariables(String: string, Variables: table, ...): string
+		for Variable, Value in Variables do
+			--// Invoke value function
+			if typeof(Value) == "function" then
+				Value = Value(...)
 			end
 
-			--// Information
-			local Content, Indent = Value[1], Value[2] or 0
-			Indent = math.clamp(Indent-1, 0, 9999)
-
-			--// Make line
-			local Line = self:ApplyVariables(Content, Variables, Indent)
-			local IndentString = self:MakeIndent(Indent)
-
-			--// Append to code
-			Out ..= `{IndentString}{Line}\n`
-		end
-
-		return Out
-	end
-	
-	return Compile(Template)
-end
-
-function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): string
-	--// Unpack data
-	local Remote = Data.Remote
-	local Args = Data.Args
-	local Method = Data.Method
-	local MetaMethod = Data.MetaMethod
-
-	--// Remote info
-	local ClassName = Hook:Index(Remote, "ClassName")
-	local IsNilParent = Hook:Index(Remote, "Parent") == nil
-
-	local Variables = Module.Variables
-	local Formatter = Module.Formatter
-
-	--// [NIL-SWAP] Instance-значения с Parent == nil (Args И ReturnValues).
-	--// Formatter печатает их криво: обрезок ["Name"] или nil → весь
-	--// сгенерированный скрипт не компилируется. Меняем на текстовые
-	--// токены ДО парсинга, после генерации токены → GetNil("Name", "Id").
-	local NilTokens = {}
-	local NilIndex = 0
-
-	local function SwapNilInstances(Value, Seen)
-		if typeof(Value) == "Instance" then
-			if Hook:Index(Value, "Parent") ~= nil then
-				return Value -- живой родитель — путь построится сам
-			end
-
-			NilIndex += 1
-			local Name = tostring(Hook:Index(Value, "Name"))
-			local OkId, DebugId = pcall(function()
-				return Value:GetDebugId()
+			String = String:gsub(`%%{Variable}%%`, function()
+				return Value
 			end)
-
-			Name = Name:gsub("\\", "\\\\"):gsub('"', '\\"')
-			local Token = `@@SIGMA_GETNIL_{NilIndex}@@`
-			NilTokens[Token] = `GetNil("{Name}", "{OkId and tostring(DebugId) or "0"}")`
-			return Token
-		elseif type(Value) == "table" then
-			Seen = Seen or {}
-			if Seen[Value] then return Value end
-			Seen[Value] = true
-
-			local New = {}
-			for Key, Sub in next, Value do
-				New[SwapNilInstances(Key, Seen)] = SwapNilInstances(Sub, Seen)
-			end
-			return New
 		end
-		return Value
+		return String
 	end
 
-	local GenData = setmetatable({
-		Args = SwapNilInstances(Args),
-	}, {__index = Data})
-
-	local ReturnValues = Data.ReturnValues
-	if type(ReturnValues) == "table" then
-		GenData.ReturnValues = SwapNilInstances(ReturnValues)
-	else
-		GenData.ReturnValues = false -- иначе __index отдаст сырой Data.ReturnValues
+	function Generation:MakeIndent(Indent: number)
+		return string.rep("	", Indent)
 	end
 
-	GenData.NeedsGetNil = NilIndex > 0
-
-	--// Pre-render variables (уже с подставленными токенами)
-	Variables:PrerenderVariables(Args, {"Instance"})
-
-	--// Nil-parented remote: Cobalt-style GetNil lookup через getnilinstances
-	local GetNilCode = nil
-	local RemoteValue = Formatter:Format(Remote, {
-		NoVariables = true
-	})
-
-	if IsNilParent then
-		local DebugId = nil
-		if Communication and Communication.GetDebugId then
-			DebugId = Communication:GetDebugId(Remote)
-		end
-		if not DebugId then
-			local Ok, Result = pcall(function()
-				return Remote:GetDebugId()
-			end)
-			DebugId = Ok and Result or "0"
-		end
-
-		local Name = Hook:Index(Remote, "Name")
-		Name = Name:gsub("\\", "\\\\"):gsub('"', '\\"')
-		DebugId = tostring(DebugId):gsub("\\", "\\\\"):gsub('"', '\\"')
-
-		RemoteValue = `GetNil("{Name}", "{DebugId}")`
-	end
-
-	--// [КЛЮЧЕВОЕ] GetNil нужен ВСЕГДА, когда есть хоть один нил-парент:
-	--// у самого remote ИЛИ в аргументах/возвратах (условие — ИЛИ, не И)
-	if IsNilParent or NilIndex > 0 then
-		GetNilCode = 'local function GetNil(Name, DebugId)\n\tfor _, Object in getnilinstances() do\n\t\tif Object.Name == Name then\n\t\t\tlocal Ok, Id = pcall(function()\n\t\t\t\treturn Object:GetDebugId()\n\t\t\tend)\n\t\t\tif Ok and Id == DebugId then\n\t\t\t\treturn Object\n\t\t\tend\n\t\tend\n\tend\nend\n\n'
-	end
-
-	--// Create remote variable
-	local RemoteVariable = Variables:MakeVariable({
-		Value = RemoteValue,
-		Comment = `{ClassName} {IsNilParent and "| Remote parent is nil" or ""}`,
-		Name = Formatter:MakeName(Remote),
-		Lookup = Remote,
-		Class = "Remote"
-	})
-
-	--// Generate call script
-	local CallCode = self:MakeCallCode(ScriptType, {
-		Variables = {
-			["RemoteCall"] = function(Indent: number)
-				return self:CallRemoteScript(GenData, {
-					RemoteVariable = RemoteVariable,
-					RemotePath = RemoteValue, -- ← ДОБАВИТЬ: путь к remote для чанка
-					Indent = Indent,
-					Module = Module
-				})
-			end,
-			["Remote"] = RemoteVariable,
-			["Method"] = Method,
-			["Signal"] = `{RemoteVariable}.{Method}`
-		},
-		MetaMethod = MetaMethod
-	})
-
-	--// [КЛЮЧЕВОЕ] GetNil-код идёт ПЕРВЫМ: remote-переменная уже вызывает
-	--// GetNil(...) в строке своего объявления — определение функции
-	--// обязано быть ВЫШЕ строки вызова
-	local Code = GetNilCode or ""
-	Code ..= self:GetBase(Module)
-
-	local FullCode = `{Code}\n{CallCode}`
-
-	--// Токены в сгенерированном коде всегда в двойных кавычках (строковый
-	--// литерал) — заменяем вместе с кавычками на вызов GetNil(...)
-	for Token, Replacement in next, NilTokens do
-		FullCode = FullCode:gsub('"' .. Token .. '"', Replacement)
-		FullCode = FullCode:gsub(Token, Replacement) -- страховка
-	end
-
-	return FullCode
-end
-
-function Generation:ConnectionsTable(Signal: RBXScriptSignal): table
-	local Connections = getconnections(Signal)
-	local DataArray = {}
-
-	for _, Connection in next, Connections do
-		local Function = Connection.Function
-		local Script = rawget(getfenv(Function), "script")
-
-		--// Skip if self
-		if Script == ThisScript then continue end
-
-		--// Connection data
-		local Data = {
-			Function = Function,
-			State = Connection.State,
-			Script = Script
-		}
-
-		table.insert(DataArray, Data)
-	end
-
-	return DataArray
-end
-
-function Generation:TableScript(Module, Table: table): string
-	--// Pre-render variables
-	Module.Variables:PrerenderVariables(Table, {"Instance"})
-
-	--// Parse arguments
-	local ParsedTable = Module.Parser:ParseTableIntoString({
-		Table = Table
-	})
-
-	--// Generate script
-	local Code, NoVariables = self:GetBase(Module)
-	local Seperator = NoVariables and "" or "\n"
-	Code ..= `{Seperator}return {ParsedTable}`
-
-	return Code
-end
-
-function Generation:MakeTypesTable(Table: table): table
-	local Types = {}
-
-	for Key, Value in next, Table do
-		local Type = typeof(Value)
-		if Type == "table" then
-			Type = self:MakeTypesTable(Value)
-		end
-
-		Types[Key] = Type
-	end
-
-	return Types
-end
-
-function Generation:ConnectionInfo(Remote: Instance, ClassData: table): table?
-	local ReceiveMethods = ClassData.Receive
-	if not ReceiveMethods then return end
-
-	local Connections = {}
-	for _, Method: string in next, ReceiveMethods do
-		pcall(function() -- TODO: GETCALLBACKVALUE
-			local Signal = Hook:Index(Remote, Method)
-			Connections[Method] = self:ConnectionsTable(Signal)
-		end)
-	end
-
-	return Connections
-end
-
-function Generation:AdvancedInfo(Module, Data: table): string
-	--// Unpack remote data
-	local Function = Data.CallingFunction
-	local ClassData = Data.ClassData
-	local Remote = Data.Remote
-	local Args = Data.Args
-	
-	--// Advanced info table base
-	local FunctionInfo = {
-		["Caller"] = {
-			["SourceScript"] = Data.SourceScript,
-			["CallingScript"] = Data.CallingScript,
-			["CallingFunction"] = Function
-		},
-		["Remote"] = {
-			["Remote"] = Remote,
-			["RemoteID"] = Data.Id,
-			["Method"] = Data.Method,
-			["Connections"] = self:ConnectionInfo(Remote, ClassData)
-		},
-		["Arguments"] = {
-			["Length"] = #Args,
-			["Types"] = self:MakeTypesTable(Args),
-		},
-		["MetaMethod"] = Data.MetaMethod,
-		["IsActor"] = Data.IsActor,
-		}
-
-	--// Some closures may not be lua
-	if Function and islclosure(Function) then
-		FunctionInfo["UpValues"] = debug.getupvalues(Function)
-		FunctionInfo["Constants"] = debug.getconstants(Function)
-	end
-
-	--// Generate script
-	return self:TableScript(Module, FunctionInfo)
-end
-
-function Generation:DumpLogs(Logs: table): string
-	local BaseData
-	local Parsed = {
-		Remote = nil,
-		Calls = {}
+	type ScriptData = {
+		Variables: table,
+		MetaMethod: string
 	}
+	function Generation:MakeCallCode(ScriptType: string, Data: ScriptData): string
+		local ScriptTemplates = self.ScriptTemplates
+		local Template = ScriptTemplates[ScriptType]
 
-	--// Create new parser instance
-	local Module = Generation:NewParser()
+		assert(Template, `{ScriptType} is not a valid script type!`)
 
-	for _, Data in Logs do
-		local Calls = Parsed.Calls
-		local Table = {
-			Args = Data.Args,
-			Timestamp = Data.Timestamp,
-			ReturnValues = Data.ReturnValues,
-			Method = Data.Method,
-			MetaMethod = Data.MetaMethod,
-			CallingScript = Data.CallingScript,
-		}
+		local Variables = Data.Variables
+		local MetaMethod = Data.MetaMethod
+		local MetaMethods = {"__index", "__namecall", "Connect"}
 
-		--// Append
-		table.insert(Calls, Table)
+		local function Compile(Template: table): string
+			local Out = ""
 
-		--// Set BaseData
-		if not BaseData then
-			BaseData = Data
+			for Key, Value in next, Template do
+				--// MetaMethod check
+				local IsMetaTypeOnly = table.find(MetaMethods, Key)
+				if IsMetaTypeOnly then
+					if Key == MetaMethod then
+						local Line = Compile(Value)
+						Out ..= Line
+					end
+					continue
+				end
+
+				--// Information
+				local Content, Indent = Value[1], Value[2] or 0
+				Indent = math.clamp(Indent-1, 0, 9999)
+
+				--// Make line
+				local Line = self:ApplyVariables(Content, Variables, Indent)
+				local IndentString = self:MakeIndent(Indent)
+
+				--// Append to code
+				Out ..= `{IndentString}{Line}\n`
+			end
+
+			return Out
 		end
+
+		return Compile(Template)
 	end
 
-	--// Basedata merge
-	Parsed.Remote = BaseData.Remote
+	function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): string
+		--// Unpack data
+		local Remote = Data.Remote
+		local Args = Data.Args
+		local Method = Data.Method
+		local MetaMethod = Data.MetaMethod
 
-	--// Compile and save
-	local Output = self:TableScript(Module, Parsed)
-	local FilePath = self:WriteDump(Output)
-	
-	return FilePath
-end
+		--// Remote info
+		local ClassName = Hook:Index(Remote, "ClassName")
+		local IsNilParent = Hook:Index(Remote, "Parent") == nil
 
-return Generation
+		local Variables = Module.Variables
+		local Formatter = Module.Formatter
+
+		--// [NIL-SWAP] Instance-значения с Parent == nil (Args И ReturnValues).
+		--// Formatter печатает их криво: обрезок ["Name"] или nil → весь
+		--// сгенерированный скрипт не компилируется. Меняем на текстовые
+		--// токены ДО парсинга, после генерации токены → GetNil("Name", "Id").
+		local NilTokens = {}
+		local NilIndex = 0
+
+		local function SwapNilInstances(Value, Seen)
+			if typeof(Value) == "Instance" then
+				if Hook:Index(Value, "Parent") ~= nil then
+					return Value -- живой родитель — путь построится сам
+				end
+
+				NilIndex += 1
+				local Name = tostring(Hook:Index(Value, "Name"))
+				local OkId, DebugId = pcall(function()
+					return Value:GetDebugId()
+				end)
+
+				Name = Name:gsub("\\", "\\\\"):gsub('"', '\\"')
+				local Token = `@@SIGMA_GETNIL_{NilIndex}@@`
+				NilTokens[Token] = `GetNil("{Name}", "{OkId and tostring(DebugId) or "0"}")`
+				return Token
+			elseif type(Value) == "table" then
+				Seen = Seen or {}
+				if Seen[Value] then return Value end
+				Seen[Value] = true
+
+				local New = {}
+				for Key, Sub in next, Value do
+					New[SwapNilInstances(Key, Seen)] = SwapNilInstances(Sub, Seen)
+				end
+				return New
+			end
+			return Value
+		end
+
+		local GenData = setmetatable({
+			Args = SwapNilInstances(Args),
+		}, {__index = Data})
+
+		local ReturnValues = Data.ReturnValues
+		if type(ReturnValues) == "table" then
+			GenData.ReturnValues = SwapNilInstances(ReturnValues)
+		else
+			GenData.ReturnValues = false -- иначе __index отдаст сырой Data.ReturnValues
+		end
+
+		GenData.NeedsGetNil = NilIndex > 0
+
+		--// Pre-render variables (уже с подставленными токенами)
+		Variables:PrerenderVariables(Args, {"Instance"})
+
+		--// Nil-parented remote: Cobalt-style GetNil lookup через getnilinstances
+		local GetNilCode = nil
+		local RemoteValue = Formatter:Format(Remote, {
+			NoVariables = true
+		})
+
+		if IsNilParent then
+			local DebugId = nil
+			if Communication and Communication.GetDebugId then
+				DebugId = Communication:GetDebugId(Remote)
+			end
+			if not DebugId then
+				local Ok, Result = pcall(function()
+					return Remote:GetDebugId()
+				end)
+				DebugId = Ok and Result or "0"
+			end
+
+			local Name = Hook:Index(Remote, "Name")
+			Name = Name:gsub("\\", "\\\\"):gsub('"', '\\"')
+			DebugId = tostring(DebugId):gsub("\\", "\\\\"):gsub('"', '\\"')
+
+			RemoteValue = `GetNil("{Name}", "{DebugId}")`
+		end
+
+		--// [КЛЮЧЕВОЕ] GetNil нужен ВСЕГДА, когда есть хоть один нил-парент:
+		--// у самого remote ИЛИ в аргументах/возвратах (условие — ИЛИ, не И)
+		if IsNilParent or NilIndex > 0 then
+			GetNilCode = 'local function GetNil(Name, DebugId)\n\tfor _, Object in getnilinstances() do\n\t\tif Object.Name == Name then\n\t\t\tlocal Ok, Id = pcall(function()\n\t\t\t\treturn Object:GetDebugId()\n\t\t\tend)\n\t\t\tif Ok and Id == DebugId then\n\t\t\t\treturn Object\n\t\t\tend\n\t\tend\n\tend\nend\n\n'
+		end
+
+		--// Create remote variable
+		local RemoteVariable = Variables:MakeVariable({
+			Value = RemoteValue,
+			Comment = `{ClassName} {IsNilParent and "| Remote parent is nil" or ""}`,
+			Name = Formatter:MakeName(Remote),
+			Lookup = Remote,
+			Class = "Remote"
+		})
+
+		--// Generate call script
+		local CallCode = self:MakeCallCode(ScriptType, {
+			Variables = {
+				["RemoteCall"] = function(Indent: number)
+					return self:CallRemoteScript(GenData, {
+						RemoteVariable = RemoteVariable,
+						RemotePath = RemoteValue, -- ← ДОБАВИТЬ: путь к remote для чанка
+						Indent = Indent,
+						Module = Module
+					})
+				end,
+				["Remote"] = RemoteVariable,
+				["Method"] = Method,
+				["Signal"] = `{RemoteVariable}.{Method}`
+			},
+			MetaMethod = MetaMethod
+		})
+
+		--// [КЛЮЧЕВОЕ] GetNil-код идёт ПЕРВЫМ: remote-переменная уже вызывает
+		--// GetNil(...) в строке своего объявления — определение функции
+		--// обязано быть ВЫШЕ строки вызова
+		local Code = GetNilCode or ""
+		Code ..= self:GetBase(Module)
+
+		local FullCode = `{Code}\n{CallCode}`
+
+		--// Токены в сгенерированном коде всегда в двойных кавычках (строковый
+		--// литерал) — заменяем вместе с кавычками на вызов GetNil(...)
+		for Token, Replacement in next, NilTokens do
+			FullCode = FullCode:gsub('"' .. Token .. '"', Replacement)
+			FullCode = FullCode:gsub(Token, Replacement) -- страховка
+		end
+
+		return FullCode
+	end
+
+	function Generation:ConnectionsTable(Signal: RBXScriptSignal): table
+		local Connections = getconnections(Signal)
+		local DataArray = {}
+
+		for _, Connection in next, Connections do
+			local Function = Connection.Function
+			local Script = rawget(getfenv(Function), "script")
+
+			--// Skip if self
+			if Script == ThisScript then continue end
+
+			--// Connection data
+			local Data = {
+				Function = Function,
+				State = Connection.State,
+				Script = Script
+			}
+
+			table.insert(DataArray, Data)
+		end
+
+		return DataArray
+	end
+
+	function Generation:TableScript(Module, Table: table): string
+		--// Pre-render variables
+		Module.Variables:PrerenderVariables(Table, {"Instance"})
+
+		--// Parse arguments
+		local ParsedTable = Module.Parser:ParseTableIntoString({
+			Table = Table
+		})
+
+		--// Generate script
+		local Code, NoVariables = self:GetBase(Module)
+		local Seperator = NoVariables and "" or "\n"
+		Code ..= `{Seperator}return {ParsedTable}`
+
+		return Code
+	end
+
+	function Generation:MakeTypesTable(Table: table): table
+		local Types = {}
+
+		for Key, Value in next, Table do
+			local Type = typeof(Value)
+			if Type == "table" then
+				Type = self:MakeTypesTable(Value)
+			end
+
+			Types[Key] = Type
+		end
+
+		return Types
+	end
+
+	function Generation:ConnectionInfo(Remote: Instance, ClassData: table): table?
+		local ReceiveMethods = ClassData.Receive
+		if not ReceiveMethods then return end
+
+		local Connections = {}
+		for _, Method: string in next, ReceiveMethods do
+			pcall(function() -- TODO: GETCALLBACKVALUE
+				local Signal = Hook:Index(Remote, Method)
+				Connections[Method] = self:ConnectionsTable(Signal)
+			end)
+		end
+
+		return Connections
+	end
+
+	function Generation:AdvancedInfo(Module, Data: table): string
+		--// Unpack remote data
+		local Function = Data.CallingFunction
+		local ClassData = Data.ClassData
+		local Remote = Data.Remote
+		local Args = Data.Args
+
+		--// Advanced info table base
+		local FunctionInfo = {
+			["Caller"] = {
+				["SourceScript"] = Data.SourceScript,
+				["CallingScript"] = Data.CallingScript,
+				["CallingFunction"] = Function
+			},
+			["Remote"] = {
+				["Remote"] = Remote,
+				["RemoteID"] = Data.Id,
+				["Method"] = Data.Method,
+				["Connections"] = self:ConnectionInfo(Remote, ClassData)
+			},
+			["Arguments"] = {
+				["Length"] = #Args,
+				["Types"] = self:MakeTypesTable(Args),
+			},
+			["MetaMethod"] = Data.MetaMethod,
+			["IsActor"] = Data.IsActor,
+		}
+
+		--// Some closures may not be lua
+		if Function and islclosure(Function) then
+			FunctionInfo["UpValues"] = debug.getupvalues(Function)
+			FunctionInfo["Constants"] = debug.getconstants(Function)
+		end
+
+		--// Generate script
+		return self:TableScript(Module, FunctionInfo)
+	end
+
+	function Generation:DumpLogs(Logs: table): string
+		local BaseData
+		local Parsed = {
+			Remote = nil,
+			Calls = {}
+		}
+
+		--// Create new parser instance
+		local Module = Generation:NewParser()
+
+		for _, Data in Logs do
+			local Calls = Parsed.Calls
+			local Table = {
+				Args = Data.Args,
+				Timestamp = Data.Timestamp,
+				ReturnValues = Data.ReturnValues,
+				Method = Data.Method,
+				MetaMethod = Data.MetaMethod,
+				CallingScript = Data.CallingScript,
+			}
+
+			--// Append
+			table.insert(Calls, Table)
+
+			--// Set BaseData
+			if not BaseData then
+				BaseData = Data
+			end
+		end
+
+		--// Basedata merge
+		Parsed.Remote = BaseData.Remote
+
+		--// Compile and save
+		local Output = self:TableScript(Module, Parsed)
+		local FilePath = self:WriteDump(Output)
+
+		return FilePath
+	end
+
+	return Generation

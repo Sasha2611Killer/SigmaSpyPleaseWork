@@ -198,6 +198,7 @@ end
 type CallInfo = {
 	Arguments: table,
 	Indent: number,
+	RemotePath: string,
 	RemoteVariable: string,
 	Module: table
 }
@@ -245,34 +246,56 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 
 		--// OnInvoke/OnClientInvoke — колбэк-свойство (функция), НЕ сигнал
 		if Method == "OnInvoke" or Method == "OnClientInvoke" then
-			local Code = self:Indent(IndentString, Comment)
-			Code ..= `\n{IndentString}local Callback = getcallbackvalue({RemoteVariable}, "{Method}")`
-			Code ..= `\n{IndentString}if typeof(Callback) ~= "function" then return warn("{Method} is not set") end`
-			Code ..= `\n{IndentString}local Result = table.pack(Callback({ParsedArgs}))`
-
-			--// ExpectedResult: только массив, без служебного n
+			local Expected = nil
 			local ReturnValues = Data.ReturnValues
 			if type(ReturnValues) == "table" and (ReturnValues.n or 0) > 0 then
 				local Packed = table.pack(table.unpack(ReturnValues, 1, ReturnValues.n))
-				Packed.n = nil -- иначе распарсится как именованное поле "n = 2"
-				local ParsedReturns = Parser:ParseTableIntoString({
+				Packed.n = nil
+				Expected = Parser:ParseTableIntoString({
 					NoBrackets = true,
 					Table = Packed,
 					Indent = Indent
 				})
-				Code ..= `\n{IndentString}local ExpectedResult = table.pack({ParsedReturns})`
 			end
 
+			--// АКТОР: колбэк живёт в Lua-state актора — исполняем чанк там
+			if Data.IsActor then
+				local ChunkLines = {}
+				if Data.NeedsGetNil then
+					table.insert(ChunkLines, 'local function GetNil(Name, DebugId) for _, Object in getnilinstances() do if Object.Name == Name then local Ok, Id = pcall(function() return Object:GetDebugId() end) if Ok and Id == DebugId then return Object end end end end')
+				end
+				table.insert(ChunkLines, `local Remote = {Info.RemotePath}`)
+				table.insert(ChunkLines, `local Callback = getcallbackvalue(Remote, "{Method}")`)
+				table.insert(ChunkLines, `if typeof(Callback) ~= "function" then return warn("{Method} is not set (колбэк не найден в акторе)") end`)
+				table.insert(ChunkLines, `local Result = table.pack(Callback({ParsedArgs}))`)
+				table.insert(ChunkLines, `print(("[Sigma replay] {Method}:", table.unpack(Result, 1, Result.n)))`)
+
+				local Code = self:Indent(IndentString, Comment)
+				Code ..= `\n{IndentString}-- Этот remote из ACTOR: код исполнится внутри актора`
+				Code ..= `\n{IndentString}local ActorChunk = [==[{table.concat(ChunkLines, "\n")}]==]`
+				Code ..= `\n{IndentString}local Actor = {RemoteVariable}:FindFirstAncestorOfClass("Actor")`
+				Code ..= `\n{IndentString}if Actor and typeof(run_on_actor) == "function" then`
+				Code ..= `\n{IndentString}\tlocal Ok, Err = pcall(run_on_actor, Actor, ActorChunk)`
+				Code ..= `\n{IndentString}\tif not Ok then warn("run_on_actor:", tostring(Err)) end`
+				Code ..= `\n{IndentString}else`
+				Code ..= `\n{IndentString}\twarn("Actor не найден или run_on_actor недоступен")`
+				Code ..= `\n{IndentString}end`
+				if Expected then
+					Code ..= `\n{IndentString}local ExpectedResult = table.pack({Expected})`
+				end
+				return Code
+			end
+
+			--// Обычный путь (не актор)
+			local Code = self:Indent(IndentString, Comment)
+			Code ..= `\n{IndentString}local Callback = getcallbackvalue({RemoteVariable}, "{Method}")`
+			Code ..= `\n{IndentString}if typeof(Callback) ~= "function" then return warn("{Method} is not set") end`
+			Code ..= `\n{IndentString}local Result = table.pack(Callback({ParsedArgs}))`
+			if Expected then
+				Code ..= `\n{IndentString}local ExpectedResult = table.pack({Expected})`
+			end
 			return Code
 		end
-
-		--// Настоящий сигнал (OnClientEvent, Event)
-		local Second = ItemsCount <= 0 and "" or `, {ParsedArgs}`
-		local Code = self:Indent(IndentString, Comment)
-		Code ..= `\n{IndentString}firesignal({RemoteVariable}.{Method}{Second})`
-
-		return Code
-	end
 
 	--// Remote invoke script
 	return `{RemoteVariable}:{Method}({ParsedArgs})`
@@ -395,13 +418,18 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		return Value
 	end
 
-	Args = SwapNilInstances(Args)
-	Data.Args = Args
+	local GenData = setmetatable({
+		Args = SwapNilInstances(Args),
+	}, {__index = Data})
 
 	local ReturnValues = Data.ReturnValues
 	if type(ReturnValues) == "table" then
-		Data.ReturnValues = SwapNilInstances(ReturnValues)
+		GenData.ReturnValues = SwapNilInstances(ReturnValues)
+	else
+		GenData.ReturnValues = false -- иначе __index отдаст сырой Data.ReturnValues
 	end
+
+	GenData.NeedsGetNil = NilIndex > 0
 
 	--// Pre-render variables (уже с подставленными токенами)
 	Variables:PrerenderVariables(Args, {"Instance"})
@@ -434,7 +462,7 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 	--// [КЛЮЧЕВОЕ] GetNil нужен ВСЕГДА, когда есть хоть один нил-парент:
 	--// у самого remote ИЛИ в аргументах/возвратах (условие — ИЛИ, не И)
 	if IsNilParent or NilIndex > 0 then
-		GetNilCode = 'local function GetNil(Name, DebugId)\n\tfor _, Object in getnilinstances() do\n\t\tif Object.Name == Name and Object:GetDebugId() == DebugId then\n\t\t\treturn Object\n\t\tend\n\tend\nend\n\n'
+		GetNilCode = 'local function GetNil(Name, DebugId)\n\tfor _, Object in getnilinstances() do\n\t\tif Object.Name == Name then\n\t\t\tlocal Ok, Id = pcall(function()\n\t\t\t\treturn Object:GetDebugId()\n\t\t\tend)\n\t\t\tif Ok and Id == DebugId then\n\t\t\t\treturn Object\n\t\t\tend\n\t\tend\n\tend\nend\n\n'
 	end
 
 	--// Create remote variable
@@ -450,8 +478,9 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 	local CallCode = self:MakeCallCode(ScriptType, {
 		Variables = {
 			["RemoteCall"] = function(Indent: number)
-				return self:CallRemoteScript(Data, {
+				return self:CallRemoteScript(GenData, {
 					RemoteVariable = RemoteVariable,
+					RemotePath = RemoteValue, -- ← ДОБАВИТЬ: путь к remote для чанка
 					Indent = Indent,
 					Module = Module
 				})

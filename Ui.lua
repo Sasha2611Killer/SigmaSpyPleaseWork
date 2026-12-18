@@ -1861,16 +1861,18 @@ end
     TextColor3 = Color,
     TextXAlignment = Enum.TextXAlignment.Left,
     Callback = function()
-        local Identity = typeof(getthreadidentity) == "function" and getthreadidentity() or nil
-        if typeof(setthreadidentity) == "function" then setthreadidentity(8) end
-        local Ok, Err = pcall(function()
-            self:SetFocusedRemote(Data)
-        end)
-        if Identity then setthreadidentity(Identity) end
-        if not Ok then
-            self:ConsoleLog("SetFocusedRemote:", tostring(Err):sub(1, 200))
-        end
-    end,
+		local Identity = typeof(getthreadidentity) == "function" and getthreadidentity() or nil
+		if typeof(setthreadidentity) == "function" then setthreadidentity(8) end
+		local Ok, Err = xpcall(function()
+			self:SetFocusedRemote(Data)
+		end, function(E)
+			return tostring(E) .. "\n" .. debug.traceback(nil, 2):sub(1, 400)
+		end)
+		if Identity then setthreadidentity(Identity) end
+		if not Ok then
+			self:ConsoleLog("SetFocusedRemote:", Err)
+		end
+	end,
 })
 	Header:LogAdded(Data)
 

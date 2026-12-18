@@ -109,6 +109,15 @@ function Generation:WriteDump(Content: string): string
 	return FilePath
 end
 
+local function WithPluginIdentity(Func)
+	local Old = typeof(getthreadidentity) == "function" and getthreadidentity() or nil
+	if typeof(setthreadidentity) == "function" then setthreadidentity(8) end
+	local Ok, Result = pcall(Func)
+	if Old then setthreadidentity(Old) end
+	if not Ok then error(Result, 2) end
+	return Result
+end
+
 function Generation:LoadParser(ModuleUrl: string)
 	ParserModule = loadstring(game:HttpGet(ModuleUrl), "Parser")()
 

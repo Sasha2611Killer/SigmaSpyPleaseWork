@@ -536,7 +536,19 @@ function Ui:ConsoleLog(...: string?)
 	local Console = self.Console
 	if not Console then return end
 
-	Console:AppendText(...)
+	local Identity = typeof(getthreadidentity) == "function" and getthreadidentity() or nil
+	if typeof(setthreadidentity) == "function" then setthreadidentity(8) end
+
+	local Ok, Err = pcall(function()
+		Console:AppendText(...)
+	end)
+
+	if Identity then setthreadidentity(Identity) end
+
+	-- Если и это не помогло — хотя бы в консоль игры, но не роняем вызвавший код
+	if not Ok then
+		pcall(warn, "[Sigma] ConsoleLog failed:", tostring(Err):sub(1, 200))
+	end
 end
 
 function Ui:MakeOptionsTab(InfoSelector)
@@ -1860,19 +1872,19 @@ end
     LayoutOrder = -1 * LogCount,
     TextColor3 = Color,
     TextXAlignment = Enum.TextXAlignment.Left,
-    Callback = function()
-		local Identity = typeof(getthreadidentity) == "function" and getthreadidentity() or nil
-		if typeof(setthreadidentity) == "function" then setthreadidentity(8) end
-		local Ok, Err = xpcall(function()
-			self:SetFocusedRemote(Data)
-		end, function(E)
-			return tostring(E) .. "\n" .. debug.traceback(nil, 2):sub(1, 400)
-		end)
-		if Identity then setthreadidentity(Identity) end
-		if not Ok then
-			self:ConsoleLog("SetFocusedRemote:", Err)
-		end
-	end,
+   Callback = function()
+	local Identity = typeof(getthreadidentity) == "function" and getthreadidentity() or nil
+	if typeof(setthreadidentity) == "function" then setthreadidentity(8) end
+	local Ok, Err = xpcall(function()
+		self:SetFocusedRemote(Data)
+	end, function(E)
+		return tostring(E) .. "\n" .. debug.traceback(nil, 2):sub(1, 400)
+	end)
+	if Identity then setthreadidentity(Identity) end
+	if not Ok then
+		self:ConsoleLog("SetFocusedRemote:", Err)
+	end
+end,
 })
 	Header:LogAdded(Data)
 

@@ -376,6 +376,7 @@ function Generation:MakeCallCode(ScriptType: string, Data: ScriptData): string
 end
 
 function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): string
+return WithPluginIdentity(function()
 	--// Unpack data
 	local Remote = Data.Remote
 	local Args = Data.Args
@@ -515,7 +516,9 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		FullCode = FullCode:gsub(Token, Replacement) -- страховка
 	end
 
+
 	return FullCode
+	end)
 end
 
 function Generation:ConnectionsTable(Signal: RBXScriptSignal): table

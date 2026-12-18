@@ -1260,8 +1260,16 @@ function Ui:SetFocusedRemote(Data)
 		return
 	end
 
+		
+
 	--// Remote call script
-	Data:MakeScript("Remote")
+	local Ok, Err = pcall(function()
+		Data:MakeScript("Remote")
+	end)
+	if not Ok then
+		self:ConsoleLog("MakeScript:", tostring(Err):sub(1, 200))
+		SetIDEText(`-- Failed to generate script:\n-- {tostring(Err)}`)
+	end
 end
 
 --// Окно для callback-значений (OnClientInvoke / OnInvoke):

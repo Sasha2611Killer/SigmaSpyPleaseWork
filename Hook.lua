@@ -31,7 +31,7 @@ local Communication
 local ExeENV = getfenv(1)
 
 local HookedInvokeCallbacks = setmetatable({}, {__mode = "k"})
-
+local ConnectedRemotes = setmetatable({}, {__mode = "k"})
 
 --// Верификационный токен для разметки собственных колбэков (Cobalt-style):
 --// игровые переборщики getconnections не могут отличить наш логгер,
@@ -39,7 +39,7 @@ local HookedInvokeCallbacks = setmetatable({}, {__mode = "k"})
 local SpyVerificationToken = tostring(tick()) .. "_" .. tostring(math.random(1, 1e6))
 
 function Hook:Init(Data)
-    Modules = Data.Modules
+	Modules = Data.Modules
 
 	Process = Modules.Process
 	Communication = Modules.Communication or Communication
@@ -77,22 +77,22 @@ local function Merge(Base: table, New: table)
 end
 
 function Hook:Index(Object: Instance, Key: string)
-    local identity = getthreadidentity()
-    setthreadidentity(8)
-    local returned = Object[Key]
-    setthreadidentity(identity)
+	local identity = getthreadidentity()
+	setthreadidentity(8)
+	local returned = Object[Key]
+	setthreadidentity(identity)
 	return returned
 end
 
 function Hook:PushConfig(Overwrites)
-    Merge(self, Overwrites)
+	Merge(self, Overwrites)
 end
 
 --// getrawmetatable
 function Hook:ReplaceMetaMethod(Object: Instance, Call: string, Callback: MetaFunc): MetaFunc
 	local Metatable = getrawmetatable(Object)
 	local OriginalFunc = clonefunction(Metatable[Call])
-	
+
 	--// Replace function
 	setreadonly(Metatable, false)
 	Metatable[Call] = newcclosure(function(...)
@@ -117,7 +117,7 @@ end
 function Hook:HookMetaCall(Object: Instance, Call: string, Callback: MetaFunc): MetaFunc
 	local Metatable = getrawmetatable(Object)
 	local Unhooked
-	
+
 	Unhooked = self:HookFunction(Metatable[Call], function(...)
 		return HookMiddle(Unhooked, Callback, true, ...)
 	end)
@@ -126,12 +126,12 @@ end
 
 function Hook:HookMetaMethod(Object: Instance, Call: string, Callback: MetaFunc): MetaFunc
 	local Func = newcclosure(Callback)
-	
+
 	--// Getrawmetatable
 	if Config.ReplaceMetaCallFunc then
 		return self:ReplaceMetaMethod(Object, Call, Func)
 	end
-	
+
 	--// Hookmetamethod
 	return self:HookMetaCall(Object, Call, Func)
 end
@@ -642,7 +642,7 @@ function Hook:PatchFunctions()
 		"[Sigma][Patch] function patches активны | env-защита=%s | executor=%s",
 		GfHealthy and "вкл" or "выкл",
 		tostring(identifyexecutor and identifyexecutor() or (getexecutorname and getexecutorname()) or "?")
-	))
+		))
 end
 
 function Hook:GetOriginalFunc(Func)
@@ -881,7 +881,7 @@ local function HideFromStack(Function)
 	end
 	return Function
 end				
-				
+
 function Hook:HookClientInvoke(Remote, Method, Callback)
 	local Dbg = function(...)
 		if Config and Config.Debug then
@@ -999,13 +999,19 @@ function Hook:ConnectClientRecive(Remote)
 	--// Check if the Remote class is allowed for receiving
 	local Allowed = Process:RemoteAllowed(Remote, "Receive")
 	if not Allowed then return end
+	
+	--// [DEDUP] Один remote — один коннект. Без этого DescendantAdded
+	--// дёргал функцию по 2-3 раза на персонажа: лишние поллеры
+	--// HookClientInvoke и дубли логов на каждый ивент.
+	if ConnectedRemotes[Remote] then return end
+	ConnectedRemotes[Remote] = true
 
 	--// Check if the Object has Remote class data
-    local ClassData = Process:GetClassData(Remote)
+	local ClassData = Process:GetClassData(Remote)
 	if not ClassData then return end
-    local IsRemoteFunction = ClassData.IsRemoteFunction
+	local IsRemoteFunction = ClassData.IsRemoteFunction
 	local NoReciveHook = ClassData.NoReciveHook
-    local Method = ClassData.Receive[1]
+	local Method = ClassData.Receive[1]
 	if Config and Config.Debug then
 		print(("[Sigma][Recv] connect %s.%s | actor=%s"):format(
 			Remote:GetFullName(), Method,
@@ -1017,12 +1023,12 @@ function Hook:ConnectClientRecive(Remote)
 
 	--// New callback function (скрыт из стека, Cobalt-style)
 	local Callback = HideFromStack(function(...)
-        return Process:ProcessRemote({
-            Method = Method,
-            IsReceive = true,
-            MetaMethod = "Connect",
+		return Process:ProcessRemote({
+			Method = Method,
+			IsReceive = true,
+			MetaMethod = "Connect",
 			IsExploit = checkcaller()
-        }, Remote, ...)
+		}, Remote, ...)
 	end)
 
 	--// Env-токен (Cobalt-style): помечаем функцию как свою — токен живёт
@@ -1040,7 +1046,7 @@ function Hook:ConnectClientRecive(Remote)
 
 	--// Connect remote
 	if not IsRemoteFunction then
-   		Remote[Method]:Connect(Callback)
+		Remote[Method]:Connect(Callback)
 	else -- Remote functions
 		--// [ANTI-DETECT] Детур OnClientInvoke требует hookfunction на
 		--// игровой колбэк — детектится. В стелс-режиме пропускаем.
@@ -1114,7 +1120,7 @@ function Hook:BeginService(Libraries, ExtraData, ChannelId, ...)
 			Communication:ConsolePrint("Hooks loaded")
 		end
 	})
-	
+
 	--// Process configuration
 	ProcessLib:SetChannel(Channel, IsWrapped)
 	ProcessLib:SetExtraData(ExtraData)

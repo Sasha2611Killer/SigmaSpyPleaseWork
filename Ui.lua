@@ -1783,8 +1783,8 @@ end
     "| ref =", typeof(Process:GetRemoteRef(Data.Id)))
 
 	print(("[DBG][UI] Method = %s | IsActor = %s | ref = %s"):format(
-	tostring(Data.Method), tostring(Data.IsActor), tostring(ref ~= nil and "Instance" or nil)))
-
+    tostring(Data.Method), tostring(Data.IsActor),
+    tostring(typeof(Process:GetRemoteRef(Data.Id)))))
     --// Excluded check
     if RemoteData.Excluded then return end
 
@@ -1848,15 +1848,22 @@ end
     --// Create focus button
 	Data.HeaderData = Header
 	Data.Selectable = Parent:Selectable({
-		Text = Text,
-        LayoutOrder = -1 * LogCount,
-		TextColor3 = Color,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Callback = function()
-			self:SetFocusedRemote(Data)
-		end,
-    })
-
+    Text = Text,
+    LayoutOrder = -1 * LogCount,
+    TextColor3 = Color,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Callback = function()
+        local Identity = typeof(getthreadidentity) == "function" and getthreadidentity() or nil
+        if typeof(setthreadidentity) == "function" then setthreadidentity(8) end
+        local Ok, Err = pcall(function()
+            self:SetFocusedRemote(Data)
+        end)
+        if Identity then setthreadidentity(Identity) end
+        if not Ok then
+            self:ConsoleLog("SetFocusedRemote:", tostring(Err):sub(1, 200))
+        end
+    end,
+})
 	Header:LogAdded(Data)
 
 	--// Auto select check

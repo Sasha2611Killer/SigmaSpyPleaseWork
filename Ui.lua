@@ -6,28 +6,28 @@ local Ui = {
 	Discord: https://discord.gg/bkUkm2vSbv
 ]]]=],
 	LogLimit = 100,
-    SeasonLabels = { 
-        January = "⛄ %s ⛄", 
-        February = "🌨️ %s 🏂", 
-        March = "🌹 %s🌺 ", 
-        April = "🐣 %s ✝️", 
-        May = "🐝 %s 🌞", 
-        June = "🌲 %s 🥕", 
-        July = "🌊 %s 🌅", 
-        August = "☀️ %s 🌞", 
-        September = "🍁 %s 🍁", 
-        October = "🎃 %s 🎃", 
-        November = "🍂 %s 🍂", 
-        December = "🎄 %s 🎁"
-    },
+	SeasonLabels = { 
+		January = "⛄ %s ⛄", 
+		February = "🌨️ %s 🏂", 
+		March = "🌹 %s🌺 ", 
+		April = "🐣 %s ✝️", 
+		May = "🐝 %s 🌞", 
+		June = "🌲 %s 🥕", 
+		July = "🌊 %s 🌅", 
+		August = "☀️ %s 🌞", 
+		September = "🍁 %s 🍁", 
+		October = "🎃 %s 🎃", 
+		November = "🍂 %s 🍂", 
+		December = "🎄 %s 🎁"
+	},
 	Scales = {
 		["Mobile"] = UDim2.fromOffset(480, 280),
 		["Desktop"] = UDim2.fromOffset(600, 400),
 	},
-    BaseConfig = {
-        Theme = "SigmaSpy",
-        NoScroll = true,
-    },
+	BaseConfig = {
+		Theme = "SigmaSpy",
+		NoScroll = true,
+	},
 	OptionTypes = {
 		boolean = "Checkbox",
 	},
@@ -43,8 +43,8 @@ local Ui = {
 		"Id"
 	},
 
-    Window = nil,
-    RandomSeed = Random.new(tick()),
+	Window = nil,
+	RandomSeed = Random.new(tick()),
 	Logs = setmetatable({}, {__mode = "k"}),
 
 	--// [FIX] Было {__mode = "v"}: слабые значения, и любой лог, на который
@@ -112,7 +112,7 @@ local FontSuccess = false
 local CommChannel
 
 function Ui:Init(Data)
-    local Modules = Data.Modules
+	local Modules = Data.Modules
 
 	--// Modules
 	Flags = Modules.Flags
@@ -124,7 +124,7 @@ function Ui:Init(Data)
 	Files = Modules.Files
 
 	--// ReGui
-    ReGui = loadstring(game:HttpGet(`{Data.Configuration.RepoUrl}/ReGui.lua`), "ReGui")()
+	ReGui = loadstring(game:HttpGet(`{Data.Configuration.RepoUrl}/ReGui.lua`), "ReGui")()
 	self:LoadFont()
 	self:LoadReGui()
 	self:CheckScale()
@@ -149,11 +149,11 @@ function Ui:SetClipboard(Content: string)
 end
 
 function Ui:TurnSeasonal(Text: string): string
-    local SeasonLabels = self.SeasonLabels
-    local Month = os.date("%B")
-    local Base = SeasonLabels[Month]
+	local SeasonLabels = self.SeasonLabels
+	local Month = os.date("%B")
+	local Base = SeasonLabels[Month]
 
-    return Base:format(Text)
+	return Base:format(Text)
 end
 
 function Ui:LoadFont()
@@ -170,17 +170,17 @@ function Ui:LoadFont()
 end
 
 function Ui:SetFontFile(FontFile: string)
-    if FontFile and type(FontFile) == "string" and FontFile ~= "" then
-        local Success = pcall(function()
-            self.FontJsonFile = FontFile
-        end)
-        if Success then
-            return
-        end
-    end
-    
-    -- Если не сработало - базовый шрифт
-    self.FontJsonFile = nil
+	if FontFile and type(FontFile) == "string" and FontFile ~= "" then
+		local Success = pcall(function()
+			self.FontJsonFile = FontFile
+		end)
+		if Success then
+			return
+		end
+	end
+
+	-- Если не сработало - базовый шрифт
+	self.FontJsonFile = nil
 end
 
 function Ui:FontWasSuccessful()
@@ -232,7 +232,7 @@ function Ui:CreateButtons(Parent, Data: CreateButtons)
 end
 
 function Ui:CreateWindow(WindowConfig)
-    local BaseConfig = self.BaseConfig
+	local BaseConfig = self.BaseConfig
 	local Config = Process:DeepCloneTable(BaseConfig)
 	Process:Merge(Config, WindowConfig)
 
@@ -243,7 +243,7 @@ function Ui:CreateWindow(WindowConfig)
 	if not FontSuccess then 
 		Window:SetTheme("DarkTheme")
 	end
-	
+
 	--// Create Window
 	return Window
 end
@@ -388,7 +388,7 @@ end
 
 function Ui:CreateElements(Parent, Options)
 	local OptionTypes = self.OptionTypes
-	
+
 	--// Create table layout
 	local Table = Parent:Table({
 		MaxColumns = 3
@@ -403,7 +403,7 @@ function Ui:CreateElements(Parent, Options)
 			Class = OptionTypes[Type],
 			Label = Name,
 		})
-		
+
 		--// Check if a element type exists for value type
 		local Class = Data.Class
 		assert(Class, `No {Type} type exists for option`)
@@ -416,7 +416,7 @@ function Ui:CreateElements(Parent, Options)
 		Container = self:CheckKeybindLayout(Container, Keybind, function()
 			Checkbox:Toggle()
 		end)
-		
+
 		--// Create column and element
 		Checkbox = Container[Class](Container, Data)
 	end
@@ -424,53 +424,53 @@ end
 
 --// Boiiii what did you say about Sigma Spy 💀💀
 function Ui:DisplayAura()
-    local Window = self.Window
-    local Rand = self.RandomSeed
+	local Window = self.Window
+	local Rand = self.RandomSeed
 
 	--// Aura (boiiiii)
-    local AURA = Rand:NextInteger(1, 9999999)
-    local AURADELAY = Rand:NextInteger(1, 5)
+	local AURA = Rand:NextInteger(1, 9999999)
+	local AURADELAY = Rand:NextInteger(1, 5)
 
 	--// Title
 	local Title = `Sigma Spy | AURA: {AURA}`
 	local Seasonal = self:TurnSeasonal(Title)
-    Window:SetTitle(Seasonal)
+	Window:SetTitle(Seasonal)
 
-    wait(AURADELAY)
+	wait(AURADELAY)
 end
 
 function Ui:AuraCounterService()
-    task.spawn(function()
-        while true do
-            self:DisplayAura()
-        end
-    end)
+	task.spawn(function()
+		while true do
+			self:DisplayAura()
+		end
+	end)
 end
 
 function Ui:CreateWindowContent(Window)
-    --// Window group
-    local Layout = Window:List({
-        UiPadding = 2,
-        HorizontalFlex = Enum.UIFlexAlignment.Fill,
-        VerticalFlex = Enum.UIFlexAlignment.Fill,
-        FillDirection = Enum.FillDirection.Vertical,
-        Fill = true
-    })
+	--// Window group
+	local Layout = Window:List({
+		UiPadding = 2,
+		HorizontalFlex = Enum.UIFlexAlignment.Fill,
+		VerticalFlex = Enum.UIFlexAlignment.Fill,
+		FillDirection = Enum.FillDirection.Vertical,
+		Fill = true
+	})
 
 	--// Remotes list
-    self.RemotesList = Layout:Canvas({
-        Scroll = true,
-        UiPadding = 5,
-        AutomaticSize = Enum.AutomaticSize.None,
-        FlexMode = Enum.UIFlexMode.None,
-        Size = UDim2.new(0, 130, 1, 0)
-    })
+	self.RemotesList = Layout:Canvas({
+		Scroll = true,
+		UiPadding = 5,
+		AutomaticSize = Enum.AutomaticSize.None,
+		FlexMode = Enum.UIFlexMode.None,
+		Size = UDim2.new(0, 130, 1, 0)
+	})
 
 	--// Tab box
 	local InfoSelector = Layout:TabSelector({
-        NoAnimation = true,
-        Size = UDim2.new(1, -130, 0.4, 0),
-    })
+		NoAnimation = true,
+		Size = UDim2.new(1, -130, 0.4, 0),
+	})
 
 	self.InfoSelector = InfoSelector
 	self.CanvasLayout = Layout
@@ -478,7 +478,7 @@ function Ui:CreateWindowContent(Window)
 	--// Make tabs
 	self:MakeEditorTab(InfoSelector)
 	self:MakeOptionsTab(InfoSelector)
-	
+
 	if Config.Debug then
 		self:ConsoleTab(InfoSelector)
 	end
@@ -532,7 +532,7 @@ function Ui:ConsoleTab(InfoSelector)
 	self.Console = Console
 end
 
-function Ui:ConsoleLog(...: string?)
+function Ui:ConsoleLog(String: string?)
 	local Console = self.Console
 	if not Console then return end
 
@@ -540,7 +540,7 @@ function Ui:ConsoleLog(...: string?)
 	if typeof(setthreadidentity) == "function" then setthreadidentity(8) end
 
 	local Ok, Err = pcall(function()
-		Console:AppendText(...)
+		Console:AppendText(String)
 	end)
 
 	if Identity then setthreadidentity(Identity) end
@@ -712,7 +712,7 @@ function Ui:MakeEditorTab(InfoSelector)
 			},
 		}
 	})
-	
+
 	self.CodeEditor = CodeEditor
 end
 
@@ -774,7 +774,7 @@ function Ui:EditFile(FilePath: string, InFolder: boolean, OnSaveFunc: ((table, s
 	--// Get file content
 	local Content = readfile(FilePath)
 	Content = Content:gsub("\r\n", "\n")
-	
+
 	local Buttons = {
 		{
 			Text = "Save",
@@ -787,7 +787,7 @@ function Ui:EditFile(FilePath: string, InFolder: boolean, OnSaveFunc: ((table, s
 					self:ShowModal({"Error saving file!\n", Error})
 					return
 				end
-				
+
 				--// Save contents
 				writefile(FilePath, Script)
 
@@ -818,7 +818,7 @@ function Ui:MakeButtonMenu(Button: Instance, Unpack: table, Options: MenuOptions
 
 	--// Create Selectables for string, function
 	for Name, Func in Options do
-		 Popup:Selectable({
+		Popup:Selectable({
 			Text = Name,
 			Callback = function()
 				Func(Process:Unpack(Unpack))
@@ -896,11 +896,11 @@ function Ui:DisplayTable(Parent, Config: DisplayTableConfig): table
 	--// Table layout
 	for RowIndex, Name in ToDisplay do
 		local Row = Table:Row()
-		
+
 		--// Create Columns
 		for Count, Catagory in Rows do
 			local Column = Row:NextColumn()
-			
+
 			--// Value text. false/0 тоже отображаем (только nil пропускаем) —
 			--// иначе IsActor=false исчезал из таблицы
 			local Value = Catagory == "Name" and Name or DataTable[Name]
@@ -1021,7 +1021,7 @@ function Ui:SetFocusedRemote(Data)
 		if not ScriptCheck(Script, true) then return end
 
 		--// getscriptbytecode
-    	local Success, Bytecode = pcall(getscriptbytecode, Script)
+		local Success, Bytecode = pcall(getscriptbytecode, Script)
 		if not Success then
 			Ui:ShowModal({"Failed to get Scripte bytecode (-9999999 AURA)"})
 			return
@@ -1139,7 +1139,7 @@ function Ui:SetFocusedRemote(Data)
 		if UsedFallback then
 			Task = `{Task} (fallback)`
 		end
-		
+
 		--// Automatically Pop-out the editor for decompiling if enabled
 		if DecompilePopout then
 			Editor = Ui:MakeEditorPopoutWindow("", {
@@ -1149,7 +1149,7 @@ function Ui:SetFocusedRemote(Data)
 
 		Ui:Decompile(Editor, ToDecompile)
 	end
-	
+
 	--// RemoteOptions (изолировано: внутренние ошибки ReGui при
 	--// построении таблицы опций не должны ронять всю вкладку remote)
 	xpcall(function()
@@ -1264,7 +1264,7 @@ function Ui:SetFocusedRemote(Data)
 			MaxColumns = 2
 		}
 	})
-	
+
 	--// Arguments table script
 	if TableArgs then
 		local Parsed = Generation:TableScript(Module, Args)
@@ -1272,7 +1272,7 @@ function Ui:SetFocusedRemote(Data)
 		return
 	end
 
-		
+
 
 	--// Remote call script
 	local Ok, Err = pcall(function()
@@ -1549,7 +1549,7 @@ function Ui:GetRemoteHeader(Data: Log)
 	function HeaderData:CheckLimit()
 		local Entries = self.Entries
 		if #Entries < LogLimit then return end
-			
+
 		--// Get and remove last element
 		local Log = table.remove(Entries, 1)
 		Log.Selectable:Remove()
@@ -1563,7 +1563,7 @@ function Ui:GetRemoteHeader(Data: Log)
 		--// Add entry
 		local Entries = self.Entries
 		table.insert(Entries, Data)
-		
+
 		return self
 	end
 
@@ -1744,37 +1744,37 @@ function Ui:CreateLog(Data: Log)
 	--// Обычно не сработает, т.к. патч ProcessRemote передаёт сырой инстанс,
 	--// но на случай отказа маршалинга — не падаем.
 	if typeof(Data.Remote) ~= "Instance" then
-    Data.Remote = Process:GetRemoteRef(Data.Id)
-end
+		Data.Remote = Process:GetRemoteRef(Data.Id)
+	end
 
-if typeof(Data.Remote) ~= "Instance" then
-    local Id = Data.Id or "unknown"
-    local Name = Data.RemoteName or "Remote"
-    local ClassName = Data.ClassName or "RemoteEvent"
+	if typeof(Data.Remote) ~= "Instance" then
+		local Id = Data.Id or "unknown"
+		local Name = Data.RemoteName or "Remote"
+		local ClassName = Data.ClassName or "RemoteEvent"
 
-    Data.Remote = setmetatable({
-        Name = Name,
-        ClassName = ClassName,
-    }, {
-        __tostring = function() return Name end,
-        __index = function(_, Key)
-            if Key == "GetDebugId" then return function() return Id end end
-            if Key == "Parent" then return game:GetService("ReplicatedStorage") end
-            return nil
-        end,
-    })
-end
+		Data.Remote = setmetatable({
+			Name = Name,
+			ClassName = ClassName,
+		}, {
+			__tostring = function() return Name end,
+			__index = function(_, Key)
+				if Key == "GetDebugId" then return function() return Id end end
+				if Key == "Parent" then return game:GetService("ReplicatedStorage") end
+				return nil
+			end,
+		})
+	end
 
 	--// Unpack log data
-    local Remote = Data.Remote
+	local Remote = Data.Remote
 	local Method = Data.Method
-    local Args = Data.Args
-    local IsReceive = Data.IsReceive
+	local Args = Data.Args
+	local IsReceive = Data.IsReceive
 	local Id = Data.Id
 	local Timestamp = Data.Timestamp
 	local IsExploit = Data.IsExploit
 
-				
+
 	local IsNilParent = Hook:Index(Remote, "Parent") == nil
 	local RemoteData = Process:GetRemoteData(Id)
 
@@ -1791,22 +1791,22 @@ end
 	local IgnoreNil = Flags:GetFlagValue("IgnoreNil")
 	if IgnoreNil and IsNilParent then return end
 
-    --// LogRecives check
+	--// LogRecives check
 	local LogRecives = Flags:GetFlagValue("LogRecives")
 	if not LogRecives and IsReceive then return end
 
 	local SelectNewest = Flags:GetFlagValue("SelectNewest")
 	local NoTreeNodes = Flags:GetFlagValue("NoTreeNodes")
 	print("[DBG][UI]",
-    "IsActor =", Data.IsActor,
-    "| typeof(Remote) =", typeof(Data.Remote),
-    "| ref =", typeof(Process:GetRemoteRef(Data.Id)))
+		"IsActor =", Data.IsActor,
+		"| typeof(Remote) =", typeof(Data.Remote),
+		"| ref =", typeof(Process:GetRemoteRef(Data.Id)))
 
 	print(("[DBG][UI] Method = %s | IsActor = %s | ref = %s"):format(
-    tostring(Data.Method), tostring(Data.IsActor),
-    tostring(typeof(Process:GetRemoteRef(Data.Id)))))
-    --// Excluded check
-    if RemoteData.Excluded then return end
+		tostring(Data.Method), tostring(Data.IsActor),
+		tostring(typeof(Process:GetRemoteRef(Data.Id)))))
+	--// Excluded check
+	if RemoteData.Excluded then return end
 
 	--// Deserialize arguments (DeserializeTable уже создаёт новые таблицы,
 	--// третий DeepClone на каждый вызов был лишним)
@@ -1865,27 +1865,27 @@ end
 		LogCount = RemotesCount
 	end
 
-    --// Create focus button
+	--// Create focus button
 	Data.HeaderData = Header
 	Data.Selectable = Parent:Selectable({
-    Text = Text,
-    LayoutOrder = -1 * LogCount,
-    TextColor3 = Color,
-    TextXAlignment = Enum.TextXAlignment.Left,
-   Callback = function()
-	local Identity = typeof(getthreadidentity) == "function" and getthreadidentity() or nil
-	if typeof(setthreadidentity) == "function" then setthreadidentity(8) end
-	local Ok, Err = xpcall(function()
-		self:SetFocusedRemote(Data)
-	end, function(E)
-		return tostring(E) .. "\n" .. debug.traceback(nil, 2):sub(1, 400)
-	end)
-	if Identity then setthreadidentity(Identity) end
-	if not Ok then
-		self:ConsoleLog("SetFocusedRemote:", Err)
-	end
-end,
-})
+		Text = Text,
+		LayoutOrder = -1 * LogCount,
+		TextColor3 = Color,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Callback = function()
+			local Identity = typeof(getthreadidentity) == "function" and getthreadidentity() or nil
+			if typeof(setthreadidentity) == "function" then setthreadidentity(8) end
+			local Ok, Err = xpcall(function()
+				self:SetFocusedRemote(Data)
+			end, function(E)
+				return tostring(E) .. "\n" .. debug.traceback(nil, 2):sub(1, 400)
+			end)
+			if Identity then setthreadidentity(Identity) end
+			if not Ok then
+				self:ConsoleLog("SetFocusedRemote:", Err)
+			end
+		end,
+	})
 	Header:LogAdded(Data)
 
 	--// Auto select check

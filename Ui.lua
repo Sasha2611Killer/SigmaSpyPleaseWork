@@ -1285,6 +1285,7 @@ function Ui:SetFocusedRemote(Data)
 
 	--// Remote call script
 	local Ok, Err = pcall(function()
+		if typeof(setthreadidentity) == "function" then setthreadidentity(8) end
 		Data:MakeScript("Remote")
 	end)
 	if not Ok then
@@ -1899,7 +1900,8 @@ function Ui:CreateLog(Data: Log)
 
 	--// Auto select check
 	local GroupSelected = ActiveData and ActiveData.HeaderData == Header
-	if SelectNewest and GroupSelected then
+		if SelectNewest and GroupSelected then
+		if typeof(setthreadidentity) == "function" then setthreadidentity(8) end
 		self:SetFocusedRemote(Data)
 	end
 end

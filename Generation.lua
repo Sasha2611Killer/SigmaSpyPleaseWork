@@ -418,9 +418,18 @@ return WithPluginIdentity(function()
 
 	local function SwapNilInstances(Value, Seen)
 		if typeof(Value) == "Instance" then
-			if Hook:Index(Value, "Parent") ~= nil then
-				return Value -- живой родитель — путь построится сам
+			local Current = Value
+		while typeof(Current) == "Instance" do
+			if Hook:Index(Current, "Parent") == nil then
+				break -- nil найден ниже
 			end
+			Current = Hook:Index(Current, "Parent")
+		end
+			
+		if typeof(Current) == "Instance" and Hook:Index(Current, "Parent") ~= nil then
+			return Value -- вся цепочка жива — путь построится сам
+		end
+			
 
 			NilIndex += 1
 			local Name = tostring(Hook:Index(Value, "Name"))

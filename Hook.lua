@@ -49,21 +49,25 @@ end
 
 --// The callback is expected to return a nil value sometimes which should be ingored
 local HookMiddle = newcclosure(function(OriginalFunc, Callback, AlwaysTable: boolean?, ...)
-	--// Callback: packed-таблица результатов ИЛИ nil (= вызови оригинал).
-	local Response = Callback(...)
-
-	if Response ~= nil then
-		if AlwaysTable then
-			return Response
+	--// Invoke callback and check for a reponce otherwise ignored
+	local ReturnValues = Callback(...)
+	if ReturnValues then
+		--// Unpack
+		if not AlwaysTable then
+			return Process:Unpack(ReturnValues)
 		end
-		return table.unpack(Response, 1, Response.n)
+
+		--// Return packed responce
+		return ReturnValues
 	end
 
-	local Results = table.pack(OriginalFunc(...))
+	--// Return packed responce
 	if AlwaysTable then
-		return Results
+		return {OriginalFunc(...)}
 	end
-	return table.unpack(Results, 1, Results.n)
+
+	--// Unpacked
+	return OriginalFunc(...)
 end)
 
 local function Merge(Base: table, New: table)
@@ -103,9 +107,9 @@ end
 function Hook:HookFunction(Func: UnkFunc, Callback: UnkFunc)
 	local OriginalFunc
 	local WrappedCallback = newcclosure(Callback)
-	OriginalFunc = hookfunction(Func, function(...)
+	OriginalFunc = clonefunction(hookfunction(Func, function(...)
 		return HookMiddle(OriginalFunc, WrappedCallback, false, ...)
-	end)
+	end))
 	return OriginalFunc
 end
 
@@ -749,13 +753,17 @@ function Hook:HookRemoteTypeIndex(ClassName: string, FuncName: string)
 	local OriginalFunc
 
 	OriginalFunc = self:HookFunction(Func, function(self, ...)
-		if not Process:RemoteAllowed(self, "Send", FuncName) then
-			return nil
-		end
-		return ProcessRemote(OriginalFunc, "Method", self, FuncName, ...)
-	end)
+		--// Check if the Object is allowed 
+		print(("[Sigma][Send] %s.%s via __index"):format(tostring(self), FuncName))
+		if not Process:RemoteAllowed(self, "Send", FuncName) then return end
 
-	Remote:Destroy()
+		--// [FIX] ProcessRemote возвращает таблицу — распаковываем,
+		--// иначе InvokeServer получит таблицу вместо значений
+		local ReturnValues = ProcessRemote(OriginalFunc, "__index", self, FuncName, ...)
+		if ReturnValues then
+			return Process:Unpack(ReturnValues)
+		end
+	end)
 end
 
 function Hook:HookRemoteIndexes()
@@ -845,14 +853,14 @@ function Hook:BeginHooks()
 			local Method = getnamecallmethod()
 
 			local Ok, ReturnValues = pcall(ProcessRemote, OthOriginal, "__namecall", self, Method, ...)
-			if Ok and ReturnValues then
-				return Process:Unpack(ReturnValues)
-			end
-			if not Ok then
-				warn(("[Sigma] namecall log FAILED for %s.%s: %s"):format(
-					tostring(self), tostring(Method), tostring(ReturnValues)))
-			end
-			return OthOriginal(self, ...)
+if Ok and ReturnValues then
+	return Process:Unpack(ReturnValues)
+end
+if not Ok then
+	warn(("[Sigma] namecall log FAILED for %s.%s: %s"):format(
+		tostring(self), tostring(Method), tostring(ReturnValues)))
+end
+return OthOriginal(self, ...)
 		end)
 		OriginalNameCall = OthOriginal
 	else
@@ -899,16 +907,14 @@ function Hook:HookClientInvoke(Remote, Method, Callback)
 				local Pass = function(_Remote, ...)
 					return OriginalFunc(...)
 				end
-				local ReturnValues = Process:ProcessRemote({
+				local Results = table.pack(Process:ProcessRemote({
 					Method = Method,
 					IsReceive = true,
 					MetaMethod = "Connect",
 					OriginalFunc = Pass,
 					IsExploit = checkcaller()
-				}, Remote, ...)
-				if ReturnValues then
-					return table.unpack(ReturnValues, 1, ReturnValues.n)
-				end
+				}, Remote, ...))
+				return table.unpack(Results, 1, Results.n)
 			end))
 		end)
 
@@ -1000,7 +1006,7 @@ function Hook:ConnectClientRecive(Remote)
 	--// Check if the Remote class is allowed for receiving
 	local Allowed = Process:RemoteAllowed(Remote, "Receive")
 	if not Allowed then return end
-
+	
 	--// [DEDUP] Один remote — один коннект. Без этого DescendantAdded
 	--// дёргал функцию по 2-3 раза на персонажа: лишние поллеры
 	--// HookClientInvoke и дубли логов на каждый ивент.

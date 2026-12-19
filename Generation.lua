@@ -73,6 +73,18 @@ local function Merge(Base: table, New: table?)
 	end
 end
 
+local function CutCycles(Value, Seen)
+    if type(Value) ~= "table" then return Value end
+    Seen = Seen or {}
+    if Seen[Value] then return "<cyclic table>" end
+    Seen[Value] = true
+    local Copy = {}
+    for Key, Item in next, Value do
+        Copy[CutCycles(Key, Seen)] = CutCycles(Item, Seen)
+    end
+    return Copy
+end
+
 function Generation:Init(Data: table)
 	local Modules = Data.Modules
 	local Configuration = Modules.Configuration
@@ -233,7 +245,7 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 	local ParsedArgs, ItemsCount, IsArray = Parser:ParseTableIntoString({
 		NoBrackets = true,
 		NoVariables = NoVariables,
-		Table = Args,
+		Table = CutCycles(Args),
 		Indent = Indent
 	})
 
@@ -265,7 +277,7 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 				Packed.n = nil
 				Expected = Parser:ParseTableIntoString({
 					NoBrackets = true,
-					Table = Packed,
+					Table = CutCycles(Packed),
 					Indent = Indent
 				})
 			end
@@ -448,7 +460,7 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 				return Token
 			elseif type(Value) == "table" then
 				Seen = Seen or {}
-				if Seen[Value] then return Value end
+				if Seen[Value] then return "<cyclic table>" end
 				Seen[Value] = true
 
 				local New = {}
@@ -461,12 +473,12 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		end
 
 		local GenData = setmetatable({
-			Args = SwapNilInstances(Args),
+			Args = SwapNilInstances(CutCycles(Args)),
 		}, {__index = Data})
 
 		local ReturnValues = Data.ReturnValues
 		if type(ReturnValues) == "table" then
-			GenData.ReturnValues = SwapNilInstances(ReturnValues)
+			GenData.ReturnValues = SwapNilInstances(CutCycles(ReturnValues))
 		else
 			GenData.ReturnValues = false -- иначе __index отдаст сырой Data.ReturnValues
 		end
@@ -584,7 +596,7 @@ function Generation:TableScript(Module, Table: table): string
 
 	--// Parse arguments
 	local ParsedTable = Module.Parser:ParseTableIntoString({
-		Table = Table
+		Table = CutCycles(Table)
 	})
 
 	--// Generate script
@@ -647,7 +659,7 @@ function Generation:AdvancedInfo(Module, Data: table): string
 		},
 		["Arguments"] = {
 			["Length"] = #Args,
-			["Types"] = self:MakeTypesTable(Args),
+			["Types"] = self:MakeTypesTable(CutCycles(Args)),
 		},
 		["MetaMethod"] = Data.MetaMethod,
 		["IsActor"] = Data.IsActor,
@@ -676,9 +688,9 @@ function Generation:DumpLogs(Logs: table): string
 	for _, Data in Logs do
 		local Calls = Parsed.Calls
 		local Table = {
-			Args = Data.Args,
+			Args = CutCycles(Data.Args),
 			Timestamp = Data.Timestamp,
-			ReturnValues = Data.ReturnValues,
+			ReturnValues = CutCycles(Data.ReturnValues),
 			Method = Data.Method,
 			MetaMethod = Data.MetaMethod,
 			CallingScript = Data.CallingScript,

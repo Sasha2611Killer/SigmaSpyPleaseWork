@@ -418,13 +418,16 @@ return WithPluginIdentity(function()
 
 	local function SwapNilInstances(Value, Seen)
 		if typeof(Value) == "Instance" then
-			local Current = Value
-		while typeof(Current) == "Instance" do
-			if Hook:Index(Current, "Parent") == nil then
-				break -- nil найден ниже
-			end
-			Current = Hook:Index(Current, "Parent")
-		end
+    local Current = Value
+    local Alive = false
+    while typeof(Current) == "Instance" do
+        if Current == game then Alive = true break end
+        if Hook:Index(Current, "Parent") == nil then break end
+        Current = Hook:Index(Current, "Parent")
+    end
+    if Alive then
+        return Value -- цепочка дошла до game — путь построится сам
+    end
 			
 		if typeof(Current) == "Instance" and Hook:Index(Current, "Parent") ~= nil then
 			return Value -- вся цепочка жива — путь построится сам
@@ -445,20 +448,43 @@ return WithPluginIdentity(function()
     NilIndex += 1
     local Token = `@@SIGMA_STUB_{NilIndex}@@`
     NilTokens[Token] = "newproxy(true) --[[userdata not supported]]"
+	NilTokens["@@SIGMA_CYCLIC@@"] = "nil --[[cyclic reference]]"
     return Token
 		elseif type(Value) == "table" then
-			Seen = Seen or {}
-			if Seen[Value] then return Value end
-			Seen[Value] = true
-
-			local New = {}
-			for Key, Sub in next, Value do
-				New[SwapNilInstances(Key, Seen)] = SwapNilInstances(Sub, Seen)
-			end
-			return New
-		end
+    Seen = Seen or {}
+    if Seen[Value] then
+        return "@@SIGMA_CYCLIC@@" -- потом заменится на комментарий
+    end
+    Seen[Value] = true
+    local New = {}
+    for Key, Sub in next, Value do
+        New[SwapNilInstances(Key, Seen)] = SwapNilInstances(Sub, Seen)
+    end
+    Seen[Value] = nil -- важно: снять, чтобы общие подтаблицы не детектились ложно
+    return New
+end
 		return Value
 	end
+
+	do
+    local Seen, Path = {}, {}
+    local function Walk(T, Depth)
+        if type(T) ~= "table" or Depth > 64 then return end
+        if Seen[T] then
+            print("[SIGMA] CYCLE at:", table.concat(Path, " -> "))
+            return
+        end
+        Seen[T] = true
+        for K, V in next, T do
+            table.insert(Path, tostring(K))
+            Walk(V, Depth + 1)
+            table.remove(Path)
+        end
+        Seen[T] = nil
+    end
+    Walk(Args, 0)
+    if Data.ReturnValues then Walk(Data.ReturnValues, 0) end
+end
 
 	local GenData = setmetatable({
 		Args = SwapNilInstances(Args),

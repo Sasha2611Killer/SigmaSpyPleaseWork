@@ -126,12 +126,15 @@ function Generation:LoadParser(ModuleUrl: string)
 	local Formatter = ParserModule.Modules.Formatter
 	local OldMakeName = Formatter.MakeName
 	Formatter.MakeName = function(self, Object)
-		local Ok, Result = pcall(OldMakeName, self, Object)
-		if Ok and type(Result) == "string" and Result ~= "" then
-			return Result
-		end
-		return "Value"
-	end
+    local Ok, Result = pcall(OldMakeName, self, Object)
+    if Ok and type(Result) == "string" and Result ~= ""
+        and not Result:match("^%d")                       -- не начинается с цифры
+        and Result:match("^[%a_][%w_]*$")                 -- валидный Lua-идентификатор
+    then
+        return Result
+    end
+    return "Value"
+end
 end
 
 function Generation:MakeValueSwapsTable(): table
@@ -298,8 +301,15 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 			--// Обычный путь (не актор)
 			local Code = self:Indent(IndentString, Comment)
 			Code ..= `\n{IndentString}local Callback = getcallbackvalue({RemoteVariable}, "{Method}")`
-			Code ..= `\n{IndentString}if typeof(Callback) ~= "function" then return warn("{Method} is not set") end`
-			Code ..= `\n{IndentString}local Result = table.pack(Callback({ParsedArgs}))`
+Code ..= `\n{IndentString}if typeof(Callback) ~= "function" then return warn("{Method} is not set") end`
+-- Cobalt-style: притворяемся игровым скриптом
+Code ..= `\n{IndentString}local OldIdentity = getthreadidentity()`
+Code ..= `\n{IndentString}local OldEnv = getfenv(0)`
+Code ..= `\n{IndentString}setthreadidentity(2)`
+Code ..= `\n{IndentString}setfenv(0, getfenv(Callback))`
+Code ..= `\n{IndentString}local Result = table.pack(Callback({ParsedArgs}))`
+Code ..= `\n{IndentString}setfenv(0, OldEnv)`
+Code ..= `\n{IndentString}setthreadidentity(OldIdentity)`
 			if Expected then
 				Code ..= `\n{IndentString}local ExpectedResult = table.pack({Expected})`
 			end
@@ -422,6 +432,11 @@ return WithPluginIdentity(function()
 			local Token = `@@SIGMA_GETNIL_{NilIndex}@@`
 			NilTokens[Token] = `GetNil("{Name}", "{OkId and tostring(DebugId) or "0"}")`
 			return Token
+		elseif typeof(Value) == "userdata" then
+    NilIndex += 1
+    local Token = `@@SIGMA_STUB_{NilIndex}@@`
+    NilTokens[Token] = "newproxy(true) --[[userdata not supported]]"
+    return Token
 		elseif type(Value) == "table" then
 			Seen = Seen or {}
 			if Seen[Value] then return Value end

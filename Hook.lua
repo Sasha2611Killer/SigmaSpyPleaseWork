@@ -751,6 +751,7 @@ function Hook:HookRemoteTypeIndex(ClassName: string, FuncName: string)
 
 	OriginalFunc = self:HookFunction(Func, function(self, ...)
 		--// Check if the Object is allowed 
+		print(("[Sigma][Send] %s.%s via __index"):format(tostring(self), FuncName))
 		if not Process:RemoteAllowed(self, "Send", FuncName) then return end
 
 		--// [FIX] ProcessRemote возвращает таблицу — распаковываем,

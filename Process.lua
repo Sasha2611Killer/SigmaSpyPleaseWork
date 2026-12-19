@@ -694,6 +694,7 @@ function Process:ProcessRemote(Data: RemoteData, Remote, ...): table?
 
 	if TransferType and not self:RemoteAllowed(Remote, TransferType, Method) then return end
 print("[DBG] ProcessRemote:", Data.Method, "MetaMethod:", Data.MetaMethod, "IsActor:", Data.IsActor)
+	print(("[Sigma][Process] %s | IsExploit=%s"):format(tostring(self and self.Name), tostring(checkcaller())))
     local Id
 	do
 		local identity = getthreadidentity()

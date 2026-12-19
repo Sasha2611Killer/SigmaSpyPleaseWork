@@ -73,6 +73,24 @@ local function Merge(Base: table, New: table?)
 	end
 end
 
+--// Generation.lua, локальная функция рядом с Merge
+local function CutCycles(Value, Seen)
+	if type(Value) ~= "table" then
+		return Value
+	end
+	Seen = Seen or {}
+	if Seen[Value] then
+		return "<cyclic table>"
+	end
+	Seen[Value] = true
+
+	local Copy = {}
+	for Key, Item in next, Value do
+		Copy[CutCycles(Key, Seen)] = CutCycles(Item, Seen)
+	end
+	return Copy
+end
+
 function Generation:Init(Data: table)
 	local Modules = Data.Modules
 	local Configuration = Modules.Configuration
@@ -416,6 +434,8 @@ return WithPluginIdentity(function()
 	local NilTokens = {}
 	local NilIndex = 0
 
+	local Sanitized = CutCycles(Args)
+
 	local function SwapNilInstances(Value, Seen)
 		if typeof(Value) == "Instance" then
 			local Current = Value
@@ -461,12 +481,12 @@ return WithPluginIdentity(function()
 	end
 
 	local GenData = setmetatable({
-		Args = SwapNilInstances(Args),
-	}, {__index = Data})
+	Args = SwapNilInstances(Sanitized),
+}, {__index = Data})
 
 	local ReturnValues = Data.ReturnValues
 	if type(ReturnValues) == "table" then
-		GenData.ReturnValues = SwapNilInstances(ReturnValues)
+	GenData.ReturnValues = SwapNilInstances(CutCycles(ReturnValues))
 	else
 		GenData.ReturnValues = false -- иначе __index отдаст сырой Data.ReturnValues
 	end

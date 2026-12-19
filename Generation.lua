@@ -251,7 +251,7 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 	local ParsedArgs, ItemsCount, IsArray = Parser:ParseTableIntoString({
 		NoBrackets = true,
 		NoVariables = NoVariables,
-		Table = Args,
+		Table = CutCycles(Args),
 		Indent = Indent
 	})
 
@@ -283,7 +283,7 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 				Packed.n = nil
 				Expected = Parser:ParseTableIntoString({
 					NoBrackets = true,
-					Table = Packed,
+					Table = CutCycles(Packed),
 					Indent = Indent
 				})
 			end
@@ -468,7 +468,9 @@ return WithPluginIdentity(function()
     return Token
 		elseif type(Value) == "table" then
 			Seen = Seen or {}
-			if Seen[Value] then return Value end
+			 if Seen[Value] then
+        return "<cyclic table>"   -- ← БЫЛО: return Value (сырая таблица!)
+    end
 			Seen[Value] = true
 
 			local New = {}
@@ -604,7 +606,7 @@ function Generation:TableScript(Module, Table: table): string
 
 	--// Parse arguments
 	local ParsedTable = Module.Parser:ParseTableIntoString({
-		Table = Table
+		Table = CutCycles(Table)
 	})
 
 	--// Generate script
@@ -667,7 +669,7 @@ function Generation:AdvancedInfo(Module, Data: table): string
 		},
 		["Arguments"] = {
 			["Length"] = #Args,
-			["Types"] = self:MakeTypesTable(Args),
+			["Types"] = self:MakeTypesTable(CutCycles(Args)),
 		},
 		["MetaMethod"] = Data.MetaMethod,
 		["IsActor"] = Data.IsActor,
@@ -696,9 +698,9 @@ function Generation:DumpLogs(Logs: table): string
 	for _, Data in Logs do
 		local Calls = Parsed.Calls
 		local Table = {
-			Args = Data.Args,
+			Args = CutCycles(Data.Args),
 			Timestamp = Data.Timestamp,
-			ReturnValues = Data.ReturnValues,
+			ReturnValues = CutCycles(Data.ReturnValues),
 			Method = Data.Method,
 			MetaMethod = Data.MetaMethod,
 			CallingScript = Data.CallingScript,

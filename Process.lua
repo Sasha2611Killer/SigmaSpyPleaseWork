@@ -711,8 +711,13 @@ print("[DBG] ProcessRemote:", Data.Method, "MetaMethod:", Data.MetaMethod, "IsAc
 									
     local ClassName, ClassData = self:GetClassInfo(Remote)
     local Timestamp = tick()
-									
-    if IsReceive then
+
+    local CallingFunction
+    local SourceScript
+    local CallerScript = nil
+    local CallerFunction = nil
+
+	if IsReceive then
         local RemoteData = self:GetRemoteData(Id)
         if RemoteData.Blocked then
             return
@@ -759,11 +764,6 @@ print("[DBG] ProcessRemote:", Data.Method, "MetaMethod:", Data.MetaMethod, "IsAc
             end
         end
     end
-
-    local CallingFunction
-    local SourceScript
-    local CallerScript = nil
-    local CallerFunction = nil
 
     local ExtraData = self.ExtraData
     if ExtraData then

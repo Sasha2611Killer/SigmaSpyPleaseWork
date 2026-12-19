@@ -849,11 +849,14 @@ function Hook:BeginHooks()
 			local Method = getnamecallmethod()
 
 			local Ok, ReturnValues = pcall(ProcessRemote, OthOriginal, "__namecall", self, Method, ...)
-			if Ok and ReturnValues then
-				return Process:Unpack(ReturnValues)
-			end
-
-			return OthOriginal(self, ...)
+if Ok and ReturnValues then
+	return Process:Unpack(ReturnValues)
+end
+if not Ok then
+	warn(("[Sigma] namecall log FAILED for %s.%s: %s"):format(
+		tostring(self), tostring(Method), tostring(ReturnValues)))
+end
+return OthOriginal(self, ...)
 		end)
 		OriginalNameCall = OthOriginal
 	else

@@ -717,6 +717,47 @@ print("[DBG] ProcessRemote:", Data.Method, "MetaMethod:", Data.MetaMethod, "IsAc
         if RemoteData.Blocked then
             return
         end
+
+        --// [FIX] OnClientEvent (IsReceive = true): SourceScript / CallingScript / ScriptHash из getconnections
+        local ClassData0 = self:GetClassData(Remote)
+        if ClassData0 and not ClassData0.IsRemoteFunction then
+            local RecvMethod = ClassData0.Receive[1]
+            local Signal = Remote[RecvMethod]
+            if Signal then
+                local Connections = self:FilterConnections(Signal)
+                for _, C in Connections do
+                    local Script = nil
+                    if typeof(C.Function) == "function" then
+                        local OkEnv, Env = pcall(getfenv, C.Function)
+                        if OkEnv and type(Env) == "table" then
+                            local EnvScript = rawget(Env, "script")
+                            if typeof(EnvScript) == "Instance" then
+                                Script = EnvScript
+                            end
+                        end
+                    end
+                    if not Script and C.Thread and typeof(getscriptfromthread) == "function" then
+                        local Ok, Sc = pcall(getscriptfromthread, C.Thread)
+                        if Ok and typeof(Sc) == "Instance" then
+                            Script = Sc
+                        end
+                    end
+                    if not Script and typeof(C.Function) == "function" then
+                        local Ok, Sc = pcall(function()
+                            return self:GetScriptFromFunc(C.Function)
+                        end)
+                        if Ok and typeof(Sc) == "Instance" then
+                            Script = Sc
+                        end
+                    end
+                    if Script then
+                        CallingScript = Script
+                        SourceScript = Script
+                        break
+                    end
+                end
+            end
+        end
     end
 
     local CallingFunction

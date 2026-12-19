@@ -126,15 +126,15 @@ function Generation:LoadParser(ModuleUrl: string)
 	local Formatter = ParserModule.Modules.Formatter
 	local OldMakeName = Formatter.MakeName
 	Formatter.MakeName = function(self, Object)
-    local Ok, Result = pcall(OldMakeName, self, Object)
-    if Ok and type(Result) == "string" and Result ~= ""
-        and not Result:match("^%d")                       -- не начинается с цифры
-        and Result:match("^[%a_][%w_]*$")                 -- валидный Lua-идентификатор
-    then
-        return Result
-    end
-    return "Value"
-end
+		local Ok, Result = pcall(OldMakeName, self, Object)
+		if Ok and type(Result) == "string" and Result ~= ""
+			and not Result:match("^%d")                       -- не начинается с цифры
+			and Result:match("^[%a_][%w_]*$")                 -- валидный Lua-идентификатор
+		then
+			return Result
+		end
+		return "Value"
+	end
 end
 
 function Generation:MakeValueSwapsTable(): table
@@ -301,15 +301,15 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 			--// Обычный путь (не актор)
 			local Code = self:Indent(IndentString, Comment)
 			Code ..= `\n{IndentString}local Callback = getcallbackvalue({RemoteVariable}, "{Method}")`
-Code ..= `\n{IndentString}if typeof(Callback) ~= "function" then return warn("{Method} is not set") end`
--- Cobalt-style: притворяемся игровым скриптом
-Code ..= `\n{IndentString}local OldIdentity = getthreadidentity()`
-Code ..= `\n{IndentString}local OldEnv = getfenv(0)`
-Code ..= `\n{IndentString}setthreadidentity(2)`
-Code ..= `\n{IndentString}setfenv(0, getfenv(Callback))`
-Code ..= `\n{IndentString}local Result = table.pack(Callback({ParsedArgs}))`
-Code ..= `\n{IndentString}setfenv(0, OldEnv)`
-Code ..= `\n{IndentString}setthreadidentity(OldIdentity)`
+			Code ..= `\n{IndentString}if typeof(Callback) ~= "function" then return warn("{Method} is not set") end`
+			-- Cobalt-style: притворяемся игровым скриптом
+			Code ..= `\n{IndentString}local OldIdentity = getthreadidentity()`
+			Code ..= `\n{IndentString}local OldEnv = getfenv(0)`
+			Code ..= `\n{IndentString}setthreadidentity(2)`
+			Code ..= `\n{IndentString}setfenv(0, getfenv(Callback))`
+			Code ..= `\n{IndentString}local Result = table.pack(Callback({ParsedArgs}))`
+			Code ..= `\n{IndentString}setfenv(0, OldEnv)`
+			Code ..= `\n{IndentString}setthreadidentity(OldIdentity)`
 			if Expected then
 				Code ..= `\n{IndentString}local ExpectedResult = table.pack({Expected})`
 			end
@@ -395,188 +395,162 @@ function Generation:MakeCallCode(ScriptType: string, Data: ScriptData): string
 end
 
 function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): string
-return WithPluginIdentity(function()
-	--// Unpack data
-	local Remote = Data.Remote
-	local Args = Data.Args
-	local Method = Data.Method
-	local MetaMethod = Data.MetaMethod
+	return WithPluginIdentity(function()
+		--// Unpack data
+		local Remote = Data.Remote
+		local Args = Data.Args
+		local Method = Data.Method
+		local MetaMethod = Data.MetaMethod
 
-	--// Remote info
-	local ClassName = Hook:Index(Remote, "ClassName")
-	local IsNilParent = Hook:Index(Remote, "Parent") == nil
+		--// Remote info
+		local ClassName = Hook:Index(Remote, "ClassName")
+		local IsNilParent = Hook:Index(Remote, "Parent") == nil
 
-	local Variables = Module.Variables
-	local Formatter = Module.Formatter
+		local Variables = Module.Variables
+		local Formatter = Module.Formatter
 
-	--// [NIL-SWAP] Instance-значения с Parent == nil (Args И ReturnValues).
-	--// Formatter печатает их криво: обрезок ["Name"] или nil → весь
-	--// сгенерированный скрипт не компилируется. Меняем на текстовые
-	--// токены ДО парсинга, после генерации токены → GetNil("Name", "Id").
-	local NilTokens = {}
-	local NilIndex = 0
+		--// [NIL-SWAP] Instance-значения с Parent == nil (Args И ReturnValues).
+		--// Formatter печатает их криво: обрезок ["Name"] или nil → весь
+		--// сгенерированный скрипт не компилируется. Меняем на текстовые
+		--// токены ДО парсинга, после генерации токены → GetNil("Name", "Id").
+		local NilTokens = {}
+		local NilIndex = 0
 
-	local function SwapNilInstances(Value, Seen)
-		if typeof(Value) == "Instance" then
-    local Current = Value
-    local Alive = false
-    while typeof(Current) == "Instance" do
-        if Current == game then Alive = true break end
-        if Hook:Index(Current, "Parent") == nil then break end
-        Current = Hook:Index(Current, "Parent")
-    end
-    if Alive then
-        return Value -- цепочка дошла до game — путь построится сам
-    end
-			
-		if typeof(Current) == "Instance" and Hook:Index(Current, "Parent") ~= nil then
-			return Value -- вся цепочка жива — путь построится сам
+		local function SwapNilInstances(Value, Seen)
+			if typeof(Value) == "Instance" then
+				local Current = Value
+				while typeof(Current) == "Instance" do
+					if Hook:Index(Current, "Parent") == nil then
+						break -- nil найден ниже
+					end
+					Current = Hook:Index(Current, "Parent")
+				end
+
+				if typeof(Current) == "Instance" and Hook:Index(Current, "Parent") ~= nil then
+					return Value -- вся цепочка жива — путь построится сам
+				end
+
+
+				NilIndex += 1
+				local Name = tostring(Hook:Index(Value, "Name"))
+				local OkId, DebugId = pcall(function()
+					return Value:GetDebugId()
+				end)
+
+				Name = Name:gsub("\\", "\\\\"):gsub('"', '\\"')
+				local Token = `@@SIGMA_GETNIL_{NilIndex}@@`
+				NilTokens[Token] = `GetNil("{Name}", "{OkId and tostring(DebugId) or "0"}")`
+				return Token
+			elseif typeof(Value) == "userdata" then
+				NilIndex += 1
+				local Token = `@@SIGMA_STUB_{NilIndex}@@`
+				NilTokens[Token] = "newproxy(true) --[[userdata not supported]]"
+				return Token
+			elseif type(Value) == "table" then
+				Seen = Seen or {}
+				if Seen[Value] then return Value end
+				Seen[Value] = true
+
+				local New = {}
+				for Key, Sub in next, Value do
+					New[SwapNilInstances(Key, Seen)] = SwapNilInstances(Sub, Seen)
+				end
+				return New
+			end
+			return Value
 		end
-			
 
-			NilIndex += 1
-			local Name = tostring(Hook:Index(Value, "Name"))
-			local OkId, DebugId = pcall(function()
-				return Value:GetDebugId()
-			end)
+		local GenData = setmetatable({
+			Args = SwapNilInstances(Args),
+		}, {__index = Data})
 
+		local ReturnValues = Data.ReturnValues
+		if type(ReturnValues) == "table" then
+			GenData.ReturnValues = SwapNilInstances(ReturnValues)
+		else
+			GenData.ReturnValues = false -- иначе __index отдаст сырой Data.ReturnValues
+		end
+
+		GenData.NeedsGetNil = NilIndex > 0
+
+		--// Pre-render variables (уже с подставленными токенами)
+		Variables:PrerenderVariables(Args, {"Instance"})
+
+		--// Nil-parented remote: Cobalt-style GetNil lookup через getnilinstances
+		local GetNilCode = nil
+		local RemoteValue = Formatter:Format(Remote, {
+			NoVariables = true
+		})
+
+		if IsNilParent then
+			local DebugId = nil
+			if Communication and Communication.GetDebugId then
+				DebugId = Communication:GetDebugId(Remote)
+			end
+			if not DebugId then
+				local Ok, Result = pcall(function()
+					return Remote:GetDebugId()
+				end)
+				DebugId = Ok and Result or "0"
+			end
+
+			local Name = Hook:Index(Remote, "Name")
 			Name = Name:gsub("\\", "\\\\"):gsub('"', '\\"')
-			local Token = `@@SIGMA_GETNIL_{NilIndex}@@`
-			NilTokens[Token] = `GetNil("{Name}", "{OkId and tostring(DebugId) or "0"}")`
-			return Token
-		elseif typeof(Value) == "userdata" then
-    NilIndex += 1
-    local Token = `@@SIGMA_STUB_{NilIndex}@@`
-    NilTokens[Token] = "newproxy(true) --[[userdata not supported]]"
-	NilTokens["@@SIGMA_CYCLIC@@"] = "nil --[[cyclic reference]]"
-    return Token
-		elseif type(Value) == "table" then
-    Seen = Seen or {}
-    if Seen[Value] then
-        return "@@SIGMA_CYCLIC@@" -- потом заменится на комментарий
-    end
-    Seen[Value] = true
-    local New = {}
-    for Key, Sub in next, Value do
-        New[SwapNilInstances(Key, Seen)] = SwapNilInstances(Sub, Seen)
-    end
-    Seen[Value] = nil -- важно: снять, чтобы общие подтаблицы не детектились ложно
-    return New
-end
-		return Value
-	end
+			DebugId = tostring(DebugId):gsub("\\", "\\\\"):gsub('"', '\\"')
 
-	do
-    local Seen, Path = {}, {}
-    local function Walk(T, Depth)
-        if type(T) ~= "table" or Depth > 64 then return end
-        if Seen[T] then
-            print("[SIGMA] CYCLE at:", table.concat(Path, " -> "))
-            return
-        end
-        Seen[T] = true
-        for K, V in next, T do
-            table.insert(Path, tostring(K))
-            Walk(V, Depth + 1)
-            table.remove(Path)
-        end
-        Seen[T] = nil
-    end
-    Walk(Args, 0)
-    if Data.ReturnValues then Walk(Data.ReturnValues, 0) end
-end
-
-	local GenData = setmetatable({
-		Args = SwapNilInstances(Args),
-	}, {__index = Data})
-
-	local ReturnValues = Data.ReturnValues
-	if type(ReturnValues) == "table" then
-		GenData.ReturnValues = SwapNilInstances(ReturnValues)
-	else
-		GenData.ReturnValues = false -- иначе __index отдаст сырой Data.ReturnValues
-	end
-
-	GenData.NeedsGetNil = NilIndex > 0
-
-	--// Pre-render variables (уже с подставленными токенами)
-	Variables:PrerenderVariables(Args, {"Instance"})
-
-	--// Nil-parented remote: Cobalt-style GetNil lookup через getnilinstances
-	local GetNilCode = nil
-	local RemoteValue = Formatter:Format(Remote, {
-		NoVariables = true
-	})
-
-	if IsNilParent then
-		local DebugId = nil
-		if Communication and Communication.GetDebugId then
-			DebugId = Communication:GetDebugId(Remote)
-		end
-		if not DebugId then
-			local Ok, Result = pcall(function()
-				return Remote:GetDebugId()
-			end)
-			DebugId = Ok and Result or "0"
+			RemoteValue = `GetNil("{Name}", "{DebugId}")`
 		end
 
-		local Name = Hook:Index(Remote, "Name")
-		Name = Name:gsub("\\", "\\\\"):gsub('"', '\\"')
-		DebugId = tostring(DebugId):gsub("\\", "\\\\"):gsub('"', '\\"')
+		--// [КЛЮЧЕВОЕ] GetNil нужен ВСЕГДА, когда есть хоть один нил-парент:
+		--// у самого remote ИЛИ в аргументах/возвратах (условие — ИЛИ, не И)
+		if IsNilParent or NilIndex > 0 then
+			GetNilCode = 'local function GetNil(Name, DebugId)\n\tfor _, Object in getnilinstances() do\n\t\tif Object.Name == Name then\n\t\t\tlocal Ok, Id = pcall(function()\n\t\t\t\treturn Object:GetDebugId()\n\t\t\tend)\n\t\t\tif Ok and Id == DebugId then\n\t\t\t\treturn Object\n\t\t\tend\n\t\tend\n\tend\nend\n\n'
+		end
 
-		RemoteValue = `GetNil("{Name}", "{DebugId}")`
-	end
+		--// Create remote variable
+		local RemoteVariable = Variables:MakeVariable({
+			Value = RemoteValue,
+			Comment = `{ClassName} {IsNilParent and "| Remote parent is nil" or ""}`,
+			Name = Formatter:MakeName(Remote),
+			Lookup = Remote,
+			Class = "Remote"
+		})
 
-	--// [КЛЮЧЕВОЕ] GetNil нужен ВСЕГДА, когда есть хоть один нил-парент:
-	--// у самого remote ИЛИ в аргументах/возвратах (условие — ИЛИ, не И)
-	if IsNilParent or NilIndex > 0 then
-		GetNilCode = 'local function GetNil(Name, DebugId)\n\tfor _, Object in getnilinstances() do\n\t\tif Object.Name == Name then\n\t\t\tlocal Ok, Id = pcall(function()\n\t\t\t\treturn Object:GetDebugId()\n\t\t\tend)\n\t\t\tif Ok and Id == DebugId then\n\t\t\t\treturn Object\n\t\t\tend\n\t\tend\n\tend\nend\n\n'
-	end
+		--// Generate call script
+		local CallCode = self:MakeCallCode(ScriptType, {
+			Variables = {
+				["RemoteCall"] = function(Indent: number)
+					return self:CallRemoteScript(GenData, {
+						RemoteVariable = RemoteVariable,
+						RemotePath = RemoteValue, -- ← ДОБАВИТЬ: путь к remote для чанка
+						Indent = Indent,
+						Module = Module
+					})
+				end,
+				["Remote"] = RemoteVariable,
+				["Method"] = Method,
+				["Signal"] = `{RemoteVariable}.{Method}`
+			},
+			MetaMethod = MetaMethod
+		})
 
-	--// Create remote variable
-	local RemoteVariable = Variables:MakeVariable({
-		Value = RemoteValue,
-		Comment = `{ClassName} {IsNilParent and "| Remote parent is nil" or ""}`,
-		Name = Formatter:MakeName(Remote),
-		Lookup = Remote,
-		Class = "Remote"
-	})
+		--// [КЛЮЧЕВОЕ] GetNil-код идёт ПЕРВЫМ: remote-переменная уже вызывает
+		--// GetNil(...) в строке своего объявления — определение функции
+		--// обязано быть ВЫШЕ строки вызова
+		local Code = GetNilCode or ""
+		Code ..= self:GetBase(Module)
 
-	--// Generate call script
-	local CallCode = self:MakeCallCode(ScriptType, {
-		Variables = {
-			["RemoteCall"] = function(Indent: number)
-				return self:CallRemoteScript(GenData, {
-					RemoteVariable = RemoteVariable,
-					RemotePath = RemoteValue, -- ← ДОБАВИТЬ: путь к remote для чанка
-					Indent = Indent,
-					Module = Module
-				})
-			end,
-			["Remote"] = RemoteVariable,
-			["Method"] = Method,
-			["Signal"] = `{RemoteVariable}.{Method}`
-		},
-		MetaMethod = MetaMethod
-	})
+		local FullCode = `{Code}\n{CallCode}`
 
-	--// [КЛЮЧЕВОЕ] GetNil-код идёт ПЕРВЫМ: remote-переменная уже вызывает
-	--// GetNil(...) в строке своего объявления — определение функции
-	--// обязано быть ВЫШЕ строки вызова
-	local Code = GetNilCode or ""
-	Code ..= self:GetBase(Module)
-
-	local FullCode = `{Code}\n{CallCode}`
-
-	--// Токены в сгенерированном коде всегда в двойных кавычках (строковый
-	--// литерал) — заменяем вместе с кавычками на вызов GetNil(...)
-	for Token, Replacement in next, NilTokens do
-		FullCode = FullCode:gsub('"' .. Token .. '"', Replacement)
-		FullCode = FullCode:gsub(Token, Replacement) -- страховка
-	end
+		--// Токены в сгенерированном коде всегда в двойных кавычках (строковый
+		--// литерал) — заменяем вместе с кавычками на вызов GetNil(...)
+		for Token, Replacement in next, NilTokens do
+			FullCode = FullCode:gsub('"' .. Token .. '"', Replacement)
+			FullCode = FullCode:gsub(Token, Replacement) -- страховка
+		end
 
 
-	return FullCode
+		return FullCode
 	end)
 end
 

@@ -691,6 +691,10 @@ function Process:ProcessRemote(Data: RemoteData, Remote, ...): table?
 	Data.Method = Method
     local TransferType = Data.TransferType
     local IsReceive = Data.IsReceive
+	print("[TRACE 1] ProcessRemote: Method =", tostring(Method),
+		"| IsReceive =", tostring(IsReceive),
+		"| TransferType =", tostring(TransferType),
+		"| Remote =", tostring(Remote))
 
 	if TransferType and not self:RemoteAllowed(Remote, TransferType, Method) then return end
 print("[DBG] ProcessRemote:", Data.Method, "MetaMethod:", Data.MetaMethod, "IsActor:", Data.IsActor)
@@ -784,7 +788,10 @@ print("[DBG] ProcessRemote:", Data.Method, "MetaMethod:", Data.MetaMethod, "IsAc
 
     local ReturnValues = ProcessCallback(Data, Remote, ...)
 	Data.ReturnValues = ReturnValues
-
+print("[TRACE 2] QueueLog: Method =", tostring(Data.Method),
+		"| Id =", tostring(Data.Id),
+		"| IsReceive =", tostring(Data.IsReceive),
+		"| ReturnValues =", tostring(ReturnValues and "table" or "nil"))
     Communication:QueueLog(Data)
 
     return ReturnValues

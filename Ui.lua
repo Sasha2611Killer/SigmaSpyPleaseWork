@@ -1470,29 +1470,43 @@ function Ui:ViewConnections(RemoteName: string, Signal: RBXScriptSignal)
 
 	-- // Скрипт-источник соединения: 3 захода
 	local function GetConnectionScript(Connection)
-		if typeof(Connection.Script) == "Instance" then
-			return Connection.Script
-		end
+    -- 1) Connection.Script (getconnections вернул)
+    if typeof(Connection.Script) == "Instance" then
+        return Connection.Script
+    end
 
-		if Connection.Thread and typeof(getscriptfromthread) == "function" then
-			local Ok, Script = pcall(getscriptfromthread, Connection.Thread)
-			if Ok and typeof(Script) == "Instance" then
-				return Script
-			end
-		end
+    -- 2) env.script (обработчик — приоритет над getscriptfromthread)
+    local Fn = Connection.Function
+    if typeof(Fn) == "function" then
+        local OkEnv, Env = pcall(getfenv, Fn)
+        if OkEnv and type(Env) == "table" then
+            local EnvScript = rawget(Env, "script")
+            if typeof(EnvScript) == "Instance" then
+                return EnvScript
+            end
+        end
+    end
 
-		local Fn = Connection.Function
-		if typeof(Fn) == "function" then
-			local Ok, FromEnv = pcall(function()
-				return Process:GetScriptFromFunc(Fn)
-			end)
-			if Ok and typeof(FromEnv) == "Instance" then
-				return FromEnv
-			end
-		end
+    -- 3) getscriptfromthread (загрузчик)
+    if Connection.Thread and typeof(getscriptfromthread) == "function" then
+        local Ok, Script = pcall(getscriptfromthread, Connection.Thread)
+        if Ok and typeof(Script) == "Instance" then
+            return Script
+        end
+    end
 
-		return nil
-	end
+    -- 4) GetScriptFromFunc (debug.info / ScanList)
+    if typeof(Fn) == "function" then
+        local Ok, FromEnv = pcall(function()
+            return Process:GetScriptFromFunc(Fn)
+        end)
+        if Ok and typeof(FromEnv) == "Instance" then
+            return FromEnv
+        end
+    end
+
+    return nil
+end
 
 	-- // Путь из debug.info (строка) — отдельная колонка
 	local function GetWrittenIn(Connection)

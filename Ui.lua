@@ -1650,6 +1650,10 @@ function Ui:ClearLogs()
 
 	--// Clear logs from memory
 	table.clear(Logs)
+
+	if Process and Process.ScriptCache then
+		table.clear(Process.ScriptCache)
+	end
 end
 
 function Ui:QueueLog(Data)

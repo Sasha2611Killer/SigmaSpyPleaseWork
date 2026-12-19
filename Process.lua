@@ -488,52 +488,72 @@ function Process:Decompile(Script: LocalScript | ModuleScript): string
     return Responce.Body
 end
 
-local SourceNameCache = nil
-local function GetInstanceBySourceName(Name)
-    if not SourceNameCache then
-        SourceNameCache = {}
-        local function Scan(Root)
-            for _, Inst in next, Root:GetDescendants() do
-                if Inst:IsA("LuaSourceContainer") then
-                    -- прямой матч по tostring / GetFullName / Name
-                    SourceNameCache[tostring(Inst)] = SourceNameCache[tostring(Inst)] or Inst
-                    SourceNameCache[Inst.Name] = SourceNameCache[Inst.Name] or Inst
-                    local Ok, Full = pcall(function() return Inst:GetFullName() end)
-                    if Ok and Full then
-                        SourceNameCache[Full] = SourceNameCache[Full] or Inst
-                    end
-                end
-            end
-        end
-        Scan(game)
-        if typeof(getnilinstances) == "function" then
-            for _, Inst in next, getnilinstances() do
-                if typeof(Inst) == "Instance" and Inst:IsA("LuaSourceContainer") then
-                    SourceNameCache[tostring(Inst)] = SourceNameCache[tostring(Inst)] or Inst
-                    SourceNameCache[Inst.Name] = SourceNameCache[Inst.Name] or Inst
-                end
-            end
-        end
-    end
-    return SourceNameCache[Name]
-end
-								
+--// [FIX] Хвост GetScriptFromFunc: второй проход по getloadedmodules
+--// возвращает ТОЛЬКО если кандидат единственный — иначе nil,
+--// чтобы не отдать чужой модуль с тем же именем.
 function Process:GetScriptFromFunc(Func: (...any) -> ...any)
     if not Func then return end
 
-   local Success, ENV = pcall(getfenv, Func)
-    if Success and typeof(ENV) == "table" and not self:IsSigmaSpyENV(ENV) then
-        local Script = rawget(ENV, "script")
-        if typeof(Script) == "Instance" then return Script end
+    local Success, ENV = pcall(getfenv, Func)
+    if Success then
+        if not self:IsSigmaSpyENV(ENV) then
+            local Script = rawget(ENV, "script")
+            if typeof(Script) == "Instance" then
+                return Script
+            end
+        end
     end
 
-    -- [FIX] env.script = nil (Adonis-лоадер), но source совпадает
-    -- с именем переименованного ModuleScript
-    local Ok, Source = pcall(debug.info, Func, "s")
-    if Ok and type(Source) == "string" and Source ~= "" and Source ~= "?" then
-        local Found = GetInstanceBySourceName(Source)
-        if typeof(Found) == "Instance" then
-            return Found
+    --// Fallback: env без "script". Имя чанка = GetFullName скрипта.
+    --// Ищем по descendants + getloadedmodules + getrunningscripts + getscripts.
+    local SourceOk, Source = pcall(debug.info, Func, "s")
+    if SourceOk and type(Source) == "string" and Source ~= "[C]" and #Source > 0 then
+        local TargetName = Source:match("[%w_]+$")
+        if TargetName then
+            local Candidates = {game:GetDescendants()}
+            if typeof(getloadedmodules) == "function" then
+                table.insert(Candidates, getloadedmodules())
+            end
+            if typeof(getrunningscripts) == "function" then
+                table.insert(Candidates, getrunningscripts())
+            end
+            if typeof(getscripts) == "function" then
+                table.insert(Candidates, getscripts())
+            end
+
+            --// Проход 1: точное совпадение GetFullName (per-candidate pcall)
+            for _, List in Candidates do
+                for _, Script in List do
+                    if Script.Name ~= TargetName then continue end
+                    if not Script:IsA("LuaSourceContainer") then continue end
+
+                    local OkName, FullName = pcall(function()
+                        return Script:GetFullName()
+                    end)
+                    if OkName and FullName == Source then
+                        return Script
+                    end
+                end
+            end
+
+            --// Проход 2: для удалённых-но-загруженных — по имени,
+            --// только если кандидат ЕДИНСТВЕННЫЙ
+            if typeof(getloadedmodules) == "function" then
+                local LoadedOk, Loaded = pcall(getloadedmodules)
+                if LoadedOk and type(Loaded) == "table" then
+                    local Matches = {}
+                    for _, ModuleScript in Loaded do
+                        if ModuleScript.Name == TargetName
+                            and ModuleScript:IsA("LuaSourceContainer")
+                        then
+                            table.insert(Matches, ModuleScript)
+                        end
+                    end
+                    if #Matches == 1 then
+                        return Matches[1]
+                    end
+                end
+            end
         end
     end
 

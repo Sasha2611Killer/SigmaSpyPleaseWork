@@ -1718,7 +1718,10 @@ function Ui:ProcessLogQueue()
 			Pending[RemoteId] = if PendingCount > 0 then PendingCount else nil
 
 			--// Один кривой лог не должен ронять обработку остальных
-			pcall(self.CreateLog, self, Data)
+			local Ok, Err = pcall(self.CreateLog, self, Data)
+if not Ok then
+	self:ConsoleLog("CreateLog error:", tostring(Err):sub(1, 300))
+end
 		end
 	end
 

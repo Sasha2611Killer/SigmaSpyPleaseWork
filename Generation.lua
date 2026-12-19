@@ -73,24 +73,6 @@ local function Merge(Base: table, New: table?)
 	end
 end
 
---// Generation.lua, локальная функция рядом с Merge
-local function CutCycles(Value, Seen)
-	if type(Value) ~= "table" then
-		return Value
-	end
-	Seen = Seen or {}
-	if Seen[Value] then
-		return "<cyclic table>"
-	end
-	Seen[Value] = true
-
-	local Copy = {}
-	for Key, Item in next, Value do
-		Copy[CutCycles(Key, Seen)] = CutCycles(Item, Seen)
-	end
-	return Copy
-end
-
 function Generation:Init(Data: table)
 	local Modules = Data.Modules
 	local Configuration = Modules.Configuration
@@ -251,7 +233,7 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 	local ParsedArgs, ItemsCount, IsArray = Parser:ParseTableIntoString({
 		NoBrackets = true,
 		NoVariables = NoVariables,
-		Table = CutCycles(Args),
+		Table = Args,
 		Indent = Indent
 	})
 
@@ -283,7 +265,7 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 				Packed.n = nil
 				Expected = Parser:ParseTableIntoString({
 					NoBrackets = true,
-					Table = CutCycles(Packed),
+					Table = Packed,
 					Indent = Indent
 				})
 			end
@@ -434,8 +416,6 @@ return WithPluginIdentity(function()
 	local NilTokens = {}
 	local NilIndex = 0
 
-	local Sanitized = CutCycles(Args)
-
 	local function SwapNilInstances(Value, Seen)
 		if typeof(Value) == "Instance" then
 			local Current = Value
@@ -468,9 +448,7 @@ return WithPluginIdentity(function()
     return Token
 		elseif type(Value) == "table" then
 			Seen = Seen or {}
-			 if Seen[Value] then
-        return "<cyclic table>"   -- ← БЫЛО: return Value (сырая таблица!)
-    end
+			if Seen[Value] then return Value end
 			Seen[Value] = true
 
 			local New = {}
@@ -483,12 +461,12 @@ return WithPluginIdentity(function()
 	end
 
 	local GenData = setmetatable({
-	Args = SwapNilInstances(Sanitized),
-}, {__index = Data})
+		Args = SwapNilInstances(Args),
+	}, {__index = Data})
 
 	local ReturnValues = Data.ReturnValues
 	if type(ReturnValues) == "table" then
-	GenData.ReturnValues = SwapNilInstances(CutCycles(ReturnValues))
+		GenData.ReturnValues = SwapNilInstances(ReturnValues)
 	else
 		GenData.ReturnValues = false -- иначе __index отдаст сырой Data.ReturnValues
 	end
@@ -606,7 +584,7 @@ function Generation:TableScript(Module, Table: table): string
 
 	--// Parse arguments
 	local ParsedTable = Module.Parser:ParseTableIntoString({
-		Table = CutCycles(Table)
+		Table = Table
 	})
 
 	--// Generate script
@@ -669,7 +647,7 @@ function Generation:AdvancedInfo(Module, Data: table): string
 		},
 		["Arguments"] = {
 			["Length"] = #Args,
-			["Types"] = self:MakeTypesTable(CutCycles(Args)),
+			["Types"] = self:MakeTypesTable(Args),
 		},
 		["MetaMethod"] = Data.MetaMethod,
 		["IsActor"] = Data.IsActor,
@@ -698,9 +676,9 @@ function Generation:DumpLogs(Logs: table): string
 	for _, Data in Logs do
 		local Calls = Parsed.Calls
 		local Table = {
-			Args = CutCycles(Data.Args),
+			Args = Data.Args,
 			Timestamp = Data.Timestamp,
-			ReturnValues = CutCycles(Data.ReturnValues),
+			ReturnValues = Data.ReturnValues,
 			Method = Data.Method,
 			MetaMethod = Data.MetaMethod,
 			CallingScript = Data.CallingScript,

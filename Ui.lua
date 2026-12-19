@@ -1318,9 +1318,16 @@ end
 	})
 
 	local Script = nil
-	if typeof(Callback) == "function" then
-		Script = Process:GetScriptFromFunc(Callback)
-	end
+if typeof(Callback) == "function" then
+    local Original = Callback
+    if Hook and Hook.GetOriginalFunc then
+        local Ok, Orig = pcall(Hook.GetOriginalFunc, Hook, Callback)
+        if Ok and typeof(Orig) == "function" then
+            Original = Orig
+        end
+    end
+    Script = Process:GetScriptFromFunc(Original)
+end
 
 	local Row = Window:Row()
 	Row:Label({

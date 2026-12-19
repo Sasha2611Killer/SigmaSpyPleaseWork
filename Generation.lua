@@ -486,7 +486,8 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		GenData.NeedsGetNil = NilIndex > 0
 
 		--// Pre-render variables (уже с подставленными токенами)
-		Variables:PrerenderVariables(Args, {"Instance"})
+		Variables:PrerenderVariables(CutCycles(Args), {"Instance"})
+
 
 		--// Nil-parented remote: Cobalt-style GetNil lookup через getnilinstances
 		local GetNilCode = nil

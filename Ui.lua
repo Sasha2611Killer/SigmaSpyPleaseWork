@@ -1297,6 +1297,21 @@ end
 --// Окно для callback-значений (OnClientInvoke / OnInvoke):
 --// показываем скрипт-владельца колбэка с кнопкой Decompile
 function Ui:ViewCallback(RemoteName: string, Callback: any)
+    if typeof(Callback) == "function" then
+	local okS, Src  = pcall(debug.info, Callback, "s")
+	local okE, Env  = pcall(getfenv, Callback)
+	print("[CB] source =", okS and Src)
+	print("[CB] env.script =", okE and type(Env) == "table" and rawget(Env, "script"))
+	print("[CB] exec/lua =", isexecutorclosure(Callback), islclosure(Callback))
+	for _, cat in {game:GetDescendants(), getnilinstances()} do
+		for _, d in cat do
+			if d:IsA("LuaSourceContainer") and d.Name == "Animate" then
+				print("[CB] Animate:", d:GetFullName(),
+					select(2, pcall(getscripthash, d)))
+			end
+		end
+	end
+end
 	local Window = self:CreateWindow({
 		Title = `Callback for: {RemoteName}`,
 		Size = UDim2.fromOffset(450, 110)

@@ -1764,17 +1764,18 @@ function Ui:FilterName(Name: string, CharacterLimit: number?): string
 end
 
 function Ui:CreateLog(Data: Log)
-	print("[TRACE 5] CreateLog: Id =", tostring(Data.Id),
-		"| Method =", tostring(Data.Method),
-		"| IsReceive =", tostring(Data.IsReceive),
-		"| IsExploit =", tostring(Data.IsExploit),
-		"| HasReturnValues =", tostring(Data.ReturnValues ~= nil))
 	--// [FIX] Actor-логи без валидного remote — подставляем заглушку.
 	--// Обычно не сработает, т.к. патч ProcessRemote передаёт сырой инстанс,
 	--// но на случай отказа маршалинга — не падаем.
 	if typeof(Data.Remote) ~= "Instance" then
 		Data.Remote = Process:GetRemoteRef(Data.Id)
 	end
+
+	print("[TRACE 5] CreateLog: Id =", tostring(Data.Id),
+		"| Method =", tostring(Data.Method),
+		"| IsReceive =", tostring(Data.IsReceive),
+		"| IsExploit =", tostring(Data.IsExploit),
+		"| HasReturnValues =", tostring(Data.ReturnValues ~= nil))
 
 	if typeof(Data.Remote) ~= "Instance" then
 		local Id = Data.Id or "unknown"

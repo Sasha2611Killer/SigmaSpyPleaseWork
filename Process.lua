@@ -79,6 +79,8 @@ local Process = {
 
     --// Функции-логгеры Sigma Spy (не показывать в списке соединений)
     LogConnectionFunctions = setmetatable({}, {__mode = "k"}),
+	ScriptCache = setmetatable({}, {__mode = "k"}),
+	
     ConfigOverwrites = {
         [{"sirhurt", "potassium", "wave"}] = {
             ForceUseCustomComm = true
@@ -718,12 +720,18 @@ print("[DBG] ProcessRemote:", Data.Method, "MetaMethod:", Data.MetaMethod, "IsAc
     local CallerFunction = nil
 
 	if IsReceive then
-        local RemoteData = self:GetRemoteData(Id)
-        if RemoteData.Blocked then
-            return
-        end
+    local RemoteData = self:GetRemoteData(Id)
+    if RemoteData.Blocked then
+        return
+    end
 
-        --// [FIX] OnClientEvent (IsReceive = true): SourceScript / CallingScript / ScriptHash из getconnections
+    --// [FIX] Кэш по Remote (Instance): SourceScript для remote не меняется
+    local CachedScript = self.ScriptCache[Remote]
+    if CachedScript and self:IsScriptAvailable(CachedScript) then
+        SourceScript = CachedScript
+        CallingScript = CachedScript
+    else
+        --// Первый вызов для этого Remote: getconnections → env.script / getscriptfromthread / GetScriptFromFunc
         local ClassData0 = self:GetClassData(Remote)
         if ClassData0 and not ClassData0.IsRemoteFunction then
             local RecvMethod = ClassData0.Receive[1]
@@ -756,14 +764,17 @@ print("[DBG] ProcessRemote:", Data.Method, "MetaMethod:", Data.MetaMethod, "IsAc
                         end
                     end
                     if Script then
-                        CallingScript = Script
+                        --// Кэшируем навсегда для этого Remote
+                        self.ScriptCache[Remote] = Script
                         SourceScript = Script
+                        CallingScript = Script
                         break
                     end
                 end
             end
         end
     end
+end
 
     local ExtraData = self.ExtraData
     if ExtraData then

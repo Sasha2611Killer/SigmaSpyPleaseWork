@@ -691,12 +691,12 @@ function Process:ProcessRemote(Data: RemoteData, Remote, ...): table?
 	Data.Method = Method
     local TransferType = Data.TransferType
     local IsReceive = Data.IsReceive
+
+	if TransferType and not self:RemoteAllowed(Remote, TransferType, Method) then return end
 	print("[TRACE 1] ProcessRemote: Method =", tostring(Method),
 		"| IsReceive =", tostring(IsReceive),
 		"| TransferType =", tostring(TransferType),
 		"| Remote =", tostring(Remote))
-
-	if TransferType and not self:RemoteAllowed(Remote, TransferType, Method) then return end
 print("[DBG] ProcessRemote:", Data.Method, "MetaMethod:", Data.MetaMethod, "IsActor:", Data.IsActor)
 	print(("[Sigma][Process] %s | IsExploit=%s"):format(tostring(self and self.Name), tostring(checkcaller())))
     local Id

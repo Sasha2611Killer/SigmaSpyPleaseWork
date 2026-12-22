@@ -517,8 +517,8 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		--// [КЛЮЧЕВОЕ] GetNil нужен ВСЕГДА, когда есть хоть один нил-парент:
 		--// у самого remote ИЛИ в аргументах/возвратах (условие — ИЛИ, не И)
 		if IsNilParent or NilIndex > 0 then
-			GetNilCode = 'local function GetNil(Name, DebugId)\n\tfor _, Object in getnilinstances() do\n\t\tif Object.Name == Name then\n\t\t\tlocal Ok, Id = pcall(function()\n\t\t\t\treturn Object:GetDebugId()\n\t\t\tend)\n\t\t\tif Ok and Id == DebugId then\n\t\t\t\treturn Object\n\t\t\tend\n\t\tend\n\tend\nend\n\n'
-		end
+		GetNilCode = 'local function GetNil(Name, DebugId)\n\tfor _, Object in getnilinstances() do\n\t\tif Object.Name == Name then\n\t\t\tlocal Ok, Id = pcall(function()\n\t\t\t\treturn Object:GetDebugId()\n\t\t\tend)\n\t\t\tif Ok and Id == DebugId then\n\t\t\t\treturn Object\n\t\t\tend\n\t\tend\n\tend\nend\n\n'
+	end
 
 		--// Create remote variable
 		local RemoteVariable = Variables:MakeVariable({

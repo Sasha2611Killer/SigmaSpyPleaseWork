@@ -334,7 +334,8 @@ local Lighting = game:GetService("Lighting")]])
 				Code ..= `\n{IndentString}if typeof(run_on_actor) ~= "function" then`
 				Code ..= `\n{IndentString}\twarn("run_on_actor недоступен на этом исполнителе")`
 				Code ..= `\n{IndentString}else`
-				Code ..= "\n" .. IndentString .. "\tlocal Actors = (typeof(getactors) == \"function\" and getactors()) or {}"
+				Code ..= `\n{IndentString}\tlocal Actors = (typeof(getactors) == "function" and getactors()) or `
+                Code ..= "{}"
 				Code ..= `\n{IndentString}\tif #Actors == 0 then`
 				Code ..= `\n{IndentString}\t\tlocal Found = game:FindFirstChildWhichIsA("Actor", true)`
 				Code ..= `\n{IndentString}\t\tif Found then table.insert(Actors, Found) end`

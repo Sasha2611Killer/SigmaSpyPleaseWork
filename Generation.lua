@@ -286,8 +286,25 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 			if Data.IsActor then
 				local ChunkLines = {}
 				if Data.NeedsGetNil then
-					table.insert(ChunkLines, 'local function GetNil(Name, DebugId) for _, Object in getnilinstances() do if Object.Name == Name then local Ok, Id = pcall(function() return Object:GetDebugId() end) if Ok and Id == DebugId then return Object end end end end')
-				end
+    table.insert(ChunkLines, [[local function GetNil(Name, DebugId)
+    local OldIdentity = getthreadidentity()
+    if typeof(setthreadidentity) == "function" then setthreadidentity(8) end
+    local Result = nil
+    for _, Object in getnilinstances() do
+        if Object.Name == Name then
+            local Ok, Id = pcall(function()
+                return Object:GetDebugId()
+            end)
+            if Ok and Id == DebugId then
+                Result = Object
+                break
+            end
+        end
+    end
+    if OldIdentity then setthreadidentity(OldIdentity) end
+    return Result
+end]])
+end
 				table.insert(ChunkLines, `local Remote = {Info.RemotePath}`)
 				table.insert(ChunkLines, `local Callback = getcallbackvalue(Remote, "{Method}")`)
 				table.insert(ChunkLines, `if typeof(Callback) ~= "function" then return warn("{Method} is not set (колбэк не найден в акторе)") end`)
@@ -517,7 +534,26 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		--// [КЛЮЧЕВОЕ] GetNil нужен ВСЕГДА, когда есть хоть один нил-парент:
 		--// у самого remote ИЛИ в аргументах/возвратах (условие — ИЛИ, не И)
 		if IsNilParent or NilIndex > 0 then
-		GetNilCode = 'local function GetNil(Name, DebugId)\n\tfor _, Object in getnilinstances() do\n\t\tif Object.Name == Name then\n\t\t\tlocal Ok, Id = pcall(function()\n\t\t\t\treturn Object:GetDebugId()\n\t\t\tend)\n\t\t\tif Ok and Id == DebugId then\n\t\t\t\treturn Object\n\t\t\tend\n\t\tend\n\tend\nend\n\n'
+		GetNilCode = [[local function GetNil(Name, DebugId)
+	local OldIdentity = getthreadidentity()
+	if typeof(setthreadidentity) == "function" then setthreadidentity(8) end
+	local Result = nil
+	for _, Object in getnilinstances() do
+		if Object.Name == Name then
+			local Ok, Id = pcall(function()
+				return Object:GetDebugId()
+			end)
+			if Ok and Id == DebugId then
+				Result = Object
+				break
+			end
+		end
+	end
+	if OldIdentity then setthreadidentity(OldIdentity) end
+	return Result
+end
+
+]]
 	end
 
 		--// Create remote variable

@@ -314,7 +314,7 @@ end]])
 				local Code = self:Indent(IndentString, Comment)
 				Code ..= `\n{IndentString}-- Этот remote из ACTOR: код исполнится внутри актора`
 				Code ..= `\n{IndentString}local ActorChunk = [==[{table.concat(ChunkLines, "\n")}]==]`
-				Code ..= `\n{IndentString}local Actor = {ActorVariable}`
+				Code ..= `\n{IndentString}local Actor = {RemoteVariable}:FindFirstAncestorOfClass("Actor")`
 				Code ..= `\n{IndentString}if Actor and typeof(run_on_actor) == "function" then`
 				Code ..= `\n{IndentString}\tlocal Ok, Err = pcall(run_on_actor, Actor, ActorChunk)`
 				Code ..= `\n{IndentString}\tif not Ok then warn("run_on_actor:", tostring(Err)) end`

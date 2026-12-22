@@ -74,15 +74,15 @@ local function Merge(Base: table, New: table?)
 end
 
 local function CutCycles(Value, Seen)
-    if type(Value) ~= "table" then return Value end
-    Seen = Seen or {}
-    if Seen[Value] then return "<cyclic table>" end
-    Seen[Value] = true
-    local Copy = {}
-    for Key, Item in next, Value do
-        Copy[CutCycles(Key, Seen)] = CutCycles(Item, Seen)
-    end
-    return Copy
+	if type(Value) ~= "table" then return Value end
+	Seen = Seen or {}
+	if Seen[Value] then return "<cyclic table>" end
+	Seen[Value] = true
+	local Copy = {}
+	for Key, Item in next, Value do
+		Copy[CutCycles(Key, Seen)] = CutCycles(Item, Seen)
+	end
+	return Copy
 end
 
 function Generation:Init(Data: table)
@@ -286,7 +286,7 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 			if Data.IsActor then
 				local ChunkLines = {}
 				if Data.NeedsGetNil then
-    table.insert(ChunkLines, [[local function GetNil(Name, DebugId)
+					table.insert(ChunkLines, [[local function GetNil(Name, DebugId)
     local OldIdentity = getthreadidentity()
     if typeof(setthreadidentity) == "function" then setthreadidentity(8) end
     local Result = nil
@@ -304,7 +304,7 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
     if OldIdentity then setthreadidentity(OldIdentity) end
     return Result
 end]])
-end
+				end
 				table.insert(ChunkLines, `local Remote = {Info.RemotePath}`)
 				table.insert(ChunkLines, `local Callback = getcallbackvalue(Remote, "{Method}")`)
 				table.insert(ChunkLines, `if typeof(Callback) ~= "function" then return warn("{Method} is not set (колбэк не найден в акторе)") end`)
@@ -332,7 +332,13 @@ end
 			Code ..= `\n{IndentString}local Callback = getcallbackvalue({RemoteVariable}, "{Method}")`
 			Code ..= `\n{IndentString}if typeof(Callback) ~= "function" then return warn("{Method} is not set") end`
 			-- Cobalt-style: притворяемся игровым скриптом
+			Code ..= `\n{IndentString}local OldIdentity = getthreadidentity()`
+			Code ..= `\n{IndentString}local OldEnv = getfenv(0)`
+			Code ..= `\n{IndentString}setthreadidentity(2)`
+			Code ..= `\n{IndentString}setfenv(0, getfenv(Callback))`
 			Code ..= `\n{IndentString}local Result = table.pack(Callback({ParsedArgs}))`
+			Code ..= `\n{IndentString}setfenv(0, OldEnv)`
+			Code ..= `\n{IndentString}setthreadidentity(OldIdentity)`
 			if Expected then
 				Code ..= `\n{IndentString}local ExpectedResult = table.pack({Expected})`
 			end
@@ -528,7 +534,7 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		--// [КЛЮЧЕВОЕ] GetNil нужен ВСЕГДА, когда есть хоть один нил-парент:
 		--// у самого remote ИЛИ в аргументах/возвратах (условие — ИЛИ, не И)
 		if IsNilParent or NilIndex > 0 then
-		GetNilCode = [[local function GetNil(Name, DebugId)
+			GetNilCode = [[local function GetNil(Name, DebugId)
 	local OldIdentity = getthreadidentity()
 	if typeof(setthreadidentity) == "function" then setthreadidentity(8) end
 	local Result = nil
@@ -548,7 +554,7 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 end
 
 ]]
-	end
+		end
 
 		--// Create remote variable
 		local RemoteVariable = Variables:MakeVariable({

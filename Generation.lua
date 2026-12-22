@@ -332,13 +332,7 @@ end
 			Code ..= `\n{IndentString}local Callback = getcallbackvalue({RemoteVariable}, "{Method}")`
 			Code ..= `\n{IndentString}if typeof(Callback) ~= "function" then return warn("{Method} is not set") end`
 			-- Cobalt-style: притворяемся игровым скриптом
-			Code ..= `\n{IndentString}local OldIdentity = getthreadidentity()`
-			Code ..= `\n{IndentString}local OldEnv = getfenv(0)`
-			Code ..= `\n{IndentString}setthreadidentity(2)`
-			Code ..= `\n{IndentString}setfenv(0, getfenv(Callback))`
 			Code ..= `\n{IndentString}local Result = table.pack(Callback({ParsedArgs}))`
-			Code ..= `\n{IndentString}setfenv(0, OldEnv)`
-			Code ..= `\n{IndentString}setthreadidentity(OldIdentity)`
 			if Expected then
 				Code ..= `\n{IndentString}local ExpectedResult = table.pack({Expected})`
 			end

@@ -82,6 +82,9 @@ local function CutCycles(Value, Seen)
 	for Key, Item in next, Value do
 		Copy[CutCycles(Key, Seen)] = CutCycles(Item, Seen)
 	end
+	--// [FIX] Снимаем метку при выходе из ветки: одна таблица,
+	--// встреченная из двух мест (shared ref), — это НЕ цикл.
+	Seen[Value] = nil
 	return Copy
 end
 
@@ -285,9 +288,13 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 			--// АКТОР: колбэк живёт в Lua-state актора — исполняем чанк там
 			if Data.IsActor then
 				local ChunkLines = {}
+				--// [FIX] В акторе НЕТ переменных парсера (ReplicatedStorage и т.д.)
+				--// и identity может быть низким — объявляем сервисы ВНУТРИ чанка.
+				table.insert(ChunkLines, [[local OldIdentity = typeof(getthreadidentity) == "function" and getthreadidentity() or nil
+if typeof(setthreadidentity) == "function" then setthreadidentity(8) end]])
 				if Data.NeedsGetNil then
 					table.insert(ChunkLines, [[local function GetNil(Name, DebugId)
-    local OldIdentity = getthreadidentity()
+    local OldId = getthreadidentity()
     if typeof(setthreadidentity) == "function" then setthreadidentity(8) end
     local Result = nil
     for _, Object in getnilinstances() do
@@ -301,25 +308,48 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
             end
         end
     end
-    if OldIdentity then setthreadidentity(OldIdentity) end
+    if OldId then setthreadidentity(OldId) end
     return Result
 end]])
 				end
+				--// Сервисы, которые может использовать путь remote.
+				--// Если парсер выводит другие — допиши сюда.
+				table.insert(ChunkLines, [[local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
+local StarterGui = game:GetService("StarterGui")
+local StarterPack = game:GetService("StarterPack")
+local Lighting = game:GetService("Lighting")]])
 				table.insert(ChunkLines, `local Remote = {Info.RemotePath}`)
 				table.insert(ChunkLines, `local Callback = getcallbackvalue(Remote, "{Method}")`)
-				table.insert(ChunkLines, `if typeof(Callback) ~= "function" then return warn("{Method} is not set (колбэк не найден в акторе)") end`)
+				table.insert(ChunkLines, `if typeof(Callback) ~= "function" then return end -- колбэк не в этом акторе`)
 				table.insert(ChunkLines, `local Result = table.pack(Callback({ParsedArgs}))`)
 				table.insert(ChunkLines, `print(("[Sigma replay] {Method}:", table.unpack(Result, 1, Result.n)))`)
 
 				local Code = self:Indent(IndentString, Comment)
-				Code ..= `\n{IndentString}-- Этот remote из ACTOR: код исполнится внутри актора`
+				Code ..= `\n{IndentString}-- Этот remote из ACTOR. Remote НЕ лежит внутри Actor — актор это Lua-state,`
+				Code ..= `\n{IndentString}-- поэтому ищем акторов через getactors()/дерево и шлём чанк ВО ВСЕ:`
+				Code ..= `\n{IndentString}-- чанк сам молча выходит, если колбэк не в этом состоянии.`
 				Code ..= `\n{IndentString}local ActorChunk = [==[{table.concat(ChunkLines, "\n")}]==]`
-				Code ..= `\n{IndentString}local Actor = {RemoteVariable}:FindFirstAncestorOfClass("Actor")`
-				Code ..= `\n{IndentString}if Actor and typeof(run_on_actor) == "function" then`
-				Code ..= `\n{IndentString}\tlocal Ok, Err = pcall(run_on_actor, Actor, ActorChunk)`
-				Code ..= `\n{IndentString}\tif not Ok then warn("run_on_actor:", tostring(Err)) end`
+				Code ..= `\n{IndentString}if typeof(run_on_actor) ~= "function" then`
+				Code ..= `\n{IndentString}\twarn("run_on_actor недоступен на этом исполнителе")`
 				Code ..= `\n{IndentString}else`
-				Code ..= `\n{IndentString}\twarn("Actor не найден или run_on_actor недоступен")`
+				Code ..= `\n{IndentString}\tlocal Actors = (typeof(getactors) == "function" and getactors()) or {}`
+				Code ..= `\n{IndentString}\tif #Actors == 0 then`
+				Code ..= `\n{IndentString}\t\tlocal Found = game:FindFirstChildWhichIsA("Actor", true)`
+				Code ..= `\n{IndentString}\t\tif Found then table.insert(Actors, Found) end`
+				Code ..= `\n{IndentString}\tend`
+				Code ..= `\n{IndentString}\tfor _, Actor in next, Actors do`
+				Code ..= `\n{IndentString}\t\tlocal Ok, Err = pcall(run_on_actor, Actor, ActorChunk)`
+				Code ..= `\n{IndentString}\t\tif Ok then`
+				Code ..= `\n{IndentString}\t\t\tprint(("[Sigma replay] чанк отправлен в актор: %s"):format(Actor:GetFullName()))`
+				Code ..= `\n{IndentString}\t\telse`
+				Code ..= `\n{IndentString}\t\t\twarn("run_on_actor:", tostring(Err))`
+				Code ..= `\n{IndentString}\t\tend`
+				Code ..= `\n{IndentString}\tend`
+				Code ..= `\n{IndentString}\tif #Actors == 0 then`
+				Code ..= `\n{IndentString}\t\twarn("Акторы не обнаружены (ни через getactors, ни в дереве)")`
+				Code ..= `\n{IndentString}\tend`
 				Code ..= `\n{IndentString}end`
 				if Expected then
 					Code ..= `\n{IndentString}local ExpectedResult = table.pack({Expected})`
@@ -447,19 +477,26 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 
 		local function SwapNilInstances(Value, Seen)
 			if typeof(Value) == "Instance" then
+				--// [FIX] Идём ВВЕРХ по цепочке. Живая цепочка обязана
+				--// закончиться на game (DataModel). Старая проверка
+				--// выходила на game (Parent == nil у DataModel — это
+				--// норма) и считала ВСЁ nil-parented.
 				local Current = Value
-				while typeof(Current) == "Instance" do
-					if Hook:Index(Current, "Parent") == nil then
-						break -- nil найден ниже
-					end
+				while typeof(Current) == "Instance" and Current ~= game do
 					Current = Hook:Index(Current, "Parent")
 				end
 
-				if typeof(Current) == "Instance" and Hook:Index(Current, "Parent") ~= nil then
-					return Value -- вся цепочка жива — путь построится сам
+				--// cloneref-цепочки: сверяем не только ссылку, но и класс
+				local IsGame = (Current == game)
+					or (typeof(Current) == "Instance"
+						and Hook:Index(Current, "ClassName") == "DataModel")
+
+				if IsGame then
+					return Value -- вся цепочка жива, путь построится сам
 				end
 
-
+				--// Дошли до удалённого/безродительного инстанса —
+				--// только тут честный GetNil
 				NilIndex += 1
 				local Name = tostring(Hook:Index(Value, "Name"))
 				local OkId, DebugId = pcall(function()
@@ -484,6 +521,9 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 				for Key, Sub in next, Value do
 					New[SwapNilInstances(Key, Seen)] = SwapNilInstances(Sub, Seen)
 				end
+
+				--// [FIX] Выход из ветки: общая ссылка (DAG) ≠ цикл
+				Seen[Value] = nil
 				return New
 			end
 			return Value

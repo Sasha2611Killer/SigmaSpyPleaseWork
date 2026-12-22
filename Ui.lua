@@ -1849,14 +1849,21 @@ function Ui:CreateLog(Data: Log)
 
 	local SelectNewest = Flags:GetFlagValue("SelectNewest")
 	local NoTreeNodes = Flags:GetFlagValue("NoTreeNodes")
-	print("[DBG][UI]",
-		"IsActor =", Data.IsActor,
-		"| typeof(Remote) =", typeof(Data.Remote),
-		"| ref =", typeof(Process:GetRemoteRef(Data.Id)))
+	print(("[DBG][UI] %s (%s) id=%s | IsActor=%s | typeof(Remote)=%s | ref=%s"):format(
+    tostring(Data.Remote and Data.Remote.Name),
+    tostring(Data.Remote and Data.Remote.ClassName),
+    tostring(Data.Id),
+    tostring(Data.IsActor),
+    tostring(typeof(Data.Remote)),
+    tostring(typeof(Process:GetRemoteRef(Data.Id)))))
 
-	print(("[DBG][UI] Method = %s | IsActor = %s | ref = %s"):format(
-		tostring(Data.Method), tostring(Data.IsActor),
-		tostring(typeof(Process:GetRemoteRef(Data.Id)))))
+print(("[DBG][UI] %s (%s) id=%s | Method=%s | IsActor=%s | ref=%s"):format(
+    tostring(Data.Remote and Data.Remote.Name),
+    tostring(Data.Remote and Data.Remote.ClassName),
+    tostring(Data.Id),
+    tostring(Data.Method),
+    tostring(Data.IsActor),
+    tostring(typeof(Process:GetRemoteRef(Data.Id)))))
 	--// Excluded check
 	if RemoteData.Excluded then return end
 	--// Deserialize arguments (DeserializeTable уже создаёт новые таблицы,

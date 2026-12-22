@@ -1037,26 +1037,35 @@ function Hook:ConnectClientRecive(Remote)
 	local Allowed = Process:RemoteAllowed(Remote, "Receive")
 	if not Allowed then return end
 
-	--// [DEDUP] Один remote — один коннект. Без этого DescendantAdded
-	--// дёргал функцию по 2-3 раза на персонажа: лишние поллеры
-	--// HookClientInvoke и дубли логов на каждый ивент.
-	if ConnectedRemotes[Remote] then return end
-	ConnectedRemotes[Remote] = true
-
 	--// Check if the Object has Remote class data
 	local ClassData = Process:GetClassData(Remote)
 	if not ClassData then return end
 	local IsRemoteFunction = ClassData.IsRemoteFunction
 	local NoReciveHook = ClassData.NoReciveHook
 	local Method = ClassData.Receive[1]
+
+	--// [FIX] В Actor Lua-state подключаем только RemoteFunction-колбэки
+	--// (OnClientInvoke / OnInvoke): они принадлежат этому VM и из главного
+	--// state недоступны. Обычные сигналы (OnClientEvent / Event) уже
+	--// слушает главный VM; второй connect из актора давал дубли каждого
+	--// receive-лога (один с IsActor=true, второй без IsActor).
+	local IsActorVM = self.IsActorVM == true
+		or (Process.ExtraData ~= nil and Process.ExtraData.IsActor == true)
+	if IsActorVM and not IsRemoteFunction then return end
+
 	if Config and Config.Debug then
 		print(("[Sigma][Recv] connect %s.%s | actor=%s"):format(
-			Remote:GetFullName(), Method,
-			tostring(Process.ExtraData and Process.ExtraData.IsActor)))
+			Remote:GetFullName(), Method, tostring(IsActorVM)))
 	end
 
 	--// Check if the Recive should be hooked
 	if NoReciveHook then return end
+
+	--// [DEDUP] Один remote — один коннект. Без этого DescendantAdded
+	--// дёргал функцию по 2-3 раза на персонажа: лишние поллеры
+	--// HookClientInvoke и дубли логов на каждый ивент.
+	if ConnectedRemotes[Remote] then return end
+	ConnectedRemotes[Remote] = true
 
 	--// New callback function (скрыт из стека, Cobalt-style)
 	local Callback = HideFromStack(function(...)
@@ -1093,6 +1102,11 @@ function Hook:ConnectClientRecive(Remote)
 end
 
 function Hook:BeginService(Libraries, ExtraData, ChannelId, ...)
+	--// [FIX] Запоминаем, что этот Lua-state — Actor VM. Флаг нужен до
+	--// SetExtraData: LoadReceiveHooks/DescendantAdded могут сработать раньше,
+	--// чем Process.ExtraData будет установлен.
+	self.IsActorVM = (ExtraData and ExtraData.IsActor) == true
+
 	--// Librareis
 	local ReturnSpoofs = Libraries.ReturnSpoofs
 	local ProcessLib = Libraries.Process

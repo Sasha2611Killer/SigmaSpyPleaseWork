@@ -1666,13 +1666,6 @@ function Ui:QueueLog(Data)
 		end
 		return
 	end
-
-	print("[TRACE 3] QueueLog: Id =", tostring(Data.Id),
-		"| Method =", tostring(Data.Method),
-		"| IsReceive =", tostring(Data.IsReceive),
-		"| IsExploit =", tostring(Data.IsExploit),
-		"| HasReturnValues =", tostring(Data.ReturnValues ~= nil))
-
 	--// [FIX] Actor-логи: Remote может быть nil на входе (инстанс не
 	--// пережил границу Lua-state), но Id есть — пускаем дальше.
 	--// CreateLog подставит заглушку, если нужно.
@@ -1732,11 +1725,6 @@ function Ui:QueueLog(Data)
 	local Tail = self.LogQueueTail + 1
 	self.LogQueueTail = Tail
 	self.LogQueue[Tail] = Data
-
-	print("[TRACE 4] QueueLog ACCEPTED: Id =", tostring(Data.Id),
-		"| Method =", tostring(Data.Method),
-		"| HasReturnValues =", tostring(Data.ReturnValues ~= nil),
-		"| QueueTail =", tostring(Tail))
 end
 
 function Ui:ProcessLogQueue()
@@ -1811,12 +1799,6 @@ function Ui:CreateLog(Data: Log)
 		Data.Remote = Process:GetRemoteRef(Data.Id)
 	end
 
-	print("[TRACE 5] CreateLog: Id =", tostring(Data.Id),
-		"| Method =", tostring(Data.Method),
-		"| IsReceive =", tostring(Data.IsReceive),
-		"| IsExploit =", tostring(Data.IsExploit),
-		"| HasReturnValues =", tostring(Data.ReturnValues ~= nil))
-
 	if typeof(Data.Remote) ~= "Instance" then
 		local Id = Data.Id or "unknown"
 		local Name = Data.RemoteName or "Remote"
@@ -1877,11 +1859,6 @@ function Ui:CreateLog(Data: Log)
 		tostring(typeof(Process:GetRemoteRef(Data.Id)))))
 	--// Excluded check
 	if RemoteData.Excluded then return end
-	print("[TRACE 6] CreateLog ACCEPTED: Id =", tostring(Data.Id),
-		"| Method =", tostring(Data.Method),
-		"| HasReturnValues =", tostring(Data.ReturnValues ~= nil),
-		"| Args =", tostring(#Data.Args))
-
 	--// Deserialize arguments (DeserializeTable уже создаёт новые таблицы,
 	--// третий DeepClone на каждый вызов был лишним)
 	Args = Communication:DeserializeTable(Args)

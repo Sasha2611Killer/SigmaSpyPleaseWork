@@ -670,7 +670,7 @@ end
 
 function Generation:TableScript(Module, Table: table): string
 	--// Pre-render variables
-	Module.Variables:PrerenderVariables(Table, {"Instance"})
+	Module.Variables:PrerenderVariables(CutCycles(Table), {"Instance"})
 
 	--// Parse arguments
 	local ParsedTable = Module.Parser:ParseTableIntoString({

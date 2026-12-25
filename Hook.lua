@@ -769,14 +769,14 @@ end
 local function ProcessRemote(OriginalFunc, MetaMethod: string, self, Method: string, ...)
 	local Packed = table.pack(...)
 	local Frozen = Process:DeepCloneTable(Packed)
-
 	return Process:ProcessRemote({
 		Method = Method,
 		OriginalFunc = OriginalFunc,
 		MetaMethod = MetaMethod,
 		TransferType = "Send",
 		IsExploit = checkcaller(),
-	}, self, table.unpack(Frozen, 1, Frozen.n))
+		FrozenArgs = Frozen, -- снапшот только для лога
+	}, self, ...) -- ОРИГИНАЛЬНЫЕ аргументы
 end
 
 function Hook:HookRemoteTypeIndex(ClassName: string, FuncName: string)

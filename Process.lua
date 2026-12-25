@@ -836,7 +836,7 @@ end
 		Id = Id,
 		ClassData = ClassData,
 		Timestamp = Timestamp,
-		Args = Data.FrozenArgs or table.pack(...)
+		Args = {...}
 	})
 print(("[DBG] ProcessRemote: %s (%s) id=%s | Method=%s | Meta=%s | IsReceive=%s | IsActor=%s"):format(
     tostring(Remote and Remote.Name),

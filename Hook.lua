@@ -878,18 +878,18 @@ function Hook:BeginHooks()
 	if UseOth then
 		local OthOriginal
 		OthOriginal = oth.hook(getrawmetatable(game).__namecall, function(self, ...)
-			local Method = getnamecallmethod()
+	local Method = getnamecallmethod()
 
-			local Ok, ReturnValues = pcall(ProcessRemote, OthOriginal, "__namecall", self, Method, ...)
-			if Ok and ReturnValues then
-				return Process:Unpack(ReturnValues)
-			end
-			if not Ok then
-				warn(("[Sigma] namecall log FAILED for %s.%s: %s"):format(
-					tostring(self), tostring(Method), tostring(ReturnValues)))
-			end
-			return OthOriginal(self, ...)
-		end)
+	if not Process:RemoteAllowed(self, "Send", Method) then
+		return OthOriginal(self, ...)
+	end
+
+	local ReturnValues = ProcessRemote(OthOriginal, "__namecall", self, Method, ...)
+	if ReturnValues ~= nil then
+		return table.unpack(ReturnValues, 1, ReturnValues.n or #ReturnValues)
+	end
+	return OthOriginal(self, ...)
+end)
 		OriginalNameCall = OthOriginal
 	else
 		OriginalNameCall = self:ReplaceMetaMethod(game, "__namecall", function(self, ...)
@@ -1009,9 +1009,11 @@ function Hook:HookReceiveAssignment()
 	if self._ReceiveNewindexHooked then return end
 	self._ReceiveNewindexHooked = true
 
-	local OriginalNewIndex
-	OriginalNewIndex = self:HookFunction(getrawmetatable(game).__newindex, function(self, Key, Value)
-		-- дёшево отсекаем всё, что не наше: строковая проверка до любых вызовов
+	local Meta = getrawmetatable(game)
+	local OriginalNewIndex = clonefunction(Meta.__newindex)
+
+	setreadonly(Meta, false)
+	Meta.__newindex = newcclosure(function(self, Key, Value)
 		if type(Key) == "string"
 			and (Key == "OnClientInvoke" or Key == "OnInvoke")
 			and typeof(self) == "Instance"
@@ -1022,8 +1024,9 @@ function Hook:HookReceiveAssignment()
 				Value = Hook:WrapReceiveCallback(self, Key, Value)
 			end
 		end
-		return OriginalNewIndex(self, Key, Value)
+		return OriginalNewIndex(self, Key, Value) -- ровно один вызов
 	end)
+	setreadonly(Meta, true)
 end
 
 function Hook:MultiConnect(Remotes)

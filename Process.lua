@@ -695,14 +695,12 @@ function Process:ProcessRemote(Data: RemoteData, Remote, ...): table?
     local IsReceive = Data.IsReceive
 
 	if TransferType and not self:RemoteAllowed(Remote, TransferType, Method) then return end
-	print(("[Sigma][Process] %s.%s | %s | IsReceive=%s | IsExploit=%s"):format(
-    tostring(Remote and Remote:GetFullName() or Remote),
-    tostring(Method),
-    tostring(Data.MetaMethod),
-    tostring(IsReceive),
-    tostring(checkcaller())
-))
-
+	print("[TRACE 1] ProcessRemote: Method =", tostring(Method),
+		"| IsReceive =", tostring(IsReceive),
+		"| TransferType =", tostring(TransferType),
+		"| Remote =", tostring(Remote))
+print("[DBG] ProcessRemote:", Data.Method, "MetaMethod:", Data.MetaMethod, "IsActor:", Data.IsActor)
+	print(("[Sigma][Process] %s | IsExploit=%s"):format(tostring(self and self.Name), tostring(checkcaller())))
     local Id
 	do
 		local identity = getthreadidentity()
@@ -838,17 +836,14 @@ end
 		Timestamp = Timestamp,
 		Args = {...}
 	})
-print(("[DBG] ProcessRemote: %s (%s) id=%s | Method=%s | Meta=%s | IsReceive=%s | IsActor=%s"):format(
-    tostring(Remote and Remote.Name),
-    tostring(Remote and Remote.ClassName),
-    tostring(Id),
-    tostring(Data.Method),
-    tostring(Data.MetaMethod),
-    tostring(Data.IsReceive),
-    tostring(Data.IsActor)
-))
+
+
     local ReturnValues = ProcessCallback(Data, Remote, ...)
 	Data.ReturnValues = ReturnValues
+print("[TRACE 2] QueueLog: Method =", tostring(Data.Method),
+		"| Id =", tostring(Data.Id),
+		"| IsReceive =", tostring(Data.IsReceive),
+		"| ReturnValues =", tostring(ReturnValues and "table" or "nil"))
     Communication:QueueLog(Data)
 
     return ReturnValues

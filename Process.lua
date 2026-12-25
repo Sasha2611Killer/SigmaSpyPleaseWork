@@ -836,7 +836,11 @@ end
 		Id = Id,
 		ClassData = ClassData,
 		Timestamp = Timestamp,
-		Args = {...}
+		Args = Data.FrozenArgs or (function()
+	local A = table.pack(...)
+	A.n = nil
+	return A
+end)()
 	})
 print(("[DBG] ProcessRemote: %s (%s) id=%s | Method=%s | Meta=%s | IsReceive=%s | IsActor=%s"):format(
     tostring(Remote and Remote.Name),

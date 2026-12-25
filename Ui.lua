@@ -1057,22 +1057,23 @@ function Ui:SetFocusedRemote(Data)
 		end
 	end
 	function Data:GetReturn()
-		local ReturnValues = self.ReturnValues
-
-		--// Error messages
-		if not IsRemoteFunction then
-			Ui:ShowModal({"The Remote is not a Remote Function (-9999999 AURA)"})
-			return
-		end
-		if not ReturnValues then
-			Ui:ShowModal({"No return values (-9999999 AURA)"})
-			return
-		end
-
-		--// Generate script
-		local Script = Generation:TableScript(Module, ReturnValues)
-		SetIDEText(Script, `Return Values for: {RemoteName}`)
+	local ReturnValues = self.ReturnValues
+	if not IsRemoteFunction then
+		Ui:ShowModal({"The Remote is not a Remote Function (-9999999 AURA)"})
+		return
 	end
+	if not ReturnValues then
+		Ui:ShowModal({"No return values (-9999999 AURA)"})
+		return
+	end
+
+	-- [FIX] убираем служебное поле n из pack перед генерацией
+	local Packed = table.pack(table.unpack(ReturnValues, 1, ReturnValues.n or #ReturnValues))
+	Packed.n = nil
+
+	local Script = Generation:TableScript(Module, Packed)
+	SetIDEText(Script, `Return Values for: {RemoteName}`)
+end
 	function Data:GenerateInfo()
 		--// Problem check
 		if not ScriptCheck(nil, true) then return end

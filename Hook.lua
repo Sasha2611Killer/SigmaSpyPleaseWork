@@ -1145,29 +1145,22 @@ function Hook:BeginService(Libraries, ExtraData, ChannelId, ...)
 			ProcessLib:SetNewReturnSpoofs(Spoofs)
 		end,
 		["BeginHooks"] = function(Config)
-	print("[Sigma][Patch] BeginHooks fired, PatchFunctions =", tostring(Config.PatchFunctions))
+			print("[Sigma][Patch] BeginHooks fired, PatchFunctions =", tostring(Config.PatchFunctions))
 
-	if Config.PatchFunctions then
-		local OkP, ErrP = pcall(self.PatchFunctions, self)
-		if not OkP then
-			print("[Sigma][Patch] PatchFunctions FAIL:", tostring(ErrP))
+			if Config.PatchFunctions then
+				self:PatchFunctions()
+			end
+			self:BeginHooks()
+
+			--// [FIX] Акторы: без этого существующие на момент загрузки
+			--// OnClientInvoke/OnInvoke/Event в акторе никогда не хукаются
+			--// (ловились только назначенные ПОСЛЕ BeginHooks через __newindex)
+			if ExtraData and ExtraData.IsActor then
+				self:LoadReceiveHooks()
+			end
+
+			Communication:ConsolePrint("Hooks loaded")
 		end
-	end
-
-	local OkB, ErrB = pcall(self.BeginHooks, self)
-	if not OkB then
-		print("[Sigma][Patch] BeginHooks FAIL:", tostring(ErrB))
-	end
-
-	if ExtraData and ExtraData.IsActor then
-		local OkR, ErrR = pcall(self.LoadReceiveHooks, self)
-		if not OkR then
-			print("[Sigma][Patch] LoadReceiveHooks FAIL:", tostring(ErrR))
-		end
-	end
-
-	Communication:ConsolePrint("Hooks loaded")
-end
 	})
 
 	--// Process configuration

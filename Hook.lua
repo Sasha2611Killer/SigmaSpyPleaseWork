@@ -1046,7 +1046,7 @@ function Hook:ConnectClientRecive(Remote)
 	--// Check if the Object has Remote class data
 	local ClassData = Process:GetClassData(Remote)
 	if not ClassData then return end
-	
+
 	if Process.ExtraData and Process.ExtraData.IsActor and not ClassData.IsRemoteFunction then
 		return
 	end
@@ -1059,7 +1059,7 @@ function Hook:ConnectClientRecive(Remote)
 			Remote:GetFullName(), Method,
 			tostring(Process.ExtraData and Process.ExtraData.IsActor)))
 	end
-	
+
 	--// Check if the Recive should be hooked
 	if NoReciveHook then return end
 
@@ -1145,21 +1145,22 @@ function Hook:BeginService(Libraries, ExtraData, ChannelId, ...)
 			ProcessLib:SetNewReturnSpoofs(Spoofs)
 		end,
 		["BeginHooks"] = function(Config)
-	print("[Sigma][Patch] BeginHooks fired, PatchFunctions =", tostring(Config.PatchFunctions))
+			print("[Sigma][Patch] BeginHooks fired, PatchFunctions =", tostring(Config.PatchFunctions))
 
-	if Config.PatchFunctions and not (ExtraData and ExtraData.IsActor) then
-		self:PatchFunctions()
-	end
+			if Config.PatchFunctions then
+				self:PatchFunctions()
+			end
+			self:BeginHooks()
 
-	self:BeginHooks()
+			--// [FIX] Акторы: без этого существующие на момент загрузки
+			--// OnClientInvoke/OnInvoke/Event в акторе никогда не хукаются
+			--// (ловились только назначенные ПОСЛЕ BeginHooks через __newindex)
+			if ExtraData and ExtraData.IsActor then
+				self:LoadReceiveHooks()
+			end
 
-	if ExtraData and ExtraData.IsActor then
-		self:LoadReceiveHooks()
-	end
-
-	Communication:ConsolePrint("Hooks loaded")
-end
-
+			Communication:ConsolePrint("Hooks loaded")
+		end
 	})
 
 	--// Process configuration

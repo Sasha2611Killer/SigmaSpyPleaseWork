@@ -696,30 +696,19 @@ end
 function Hook:RunOnActors(Code: string, ChannelId: number)
 	if not getactors or not run_on_actor then return end
 
-	local Actors = getactors()
-	print("[Sigma][Actors] getactors =", #Actors, "channel =", ChannelId)
-
-
 	--// Cobalt-style ретрай: run_on_actor может падать на неинициализированных
 	--// акторах (LuaStateProxy) — повторяем до 10 раз с паузой
 	local function HookActor(Actor)
 		task.spawn(function()
 			local Hooked = false
 			local Attempts = 0
-			local LastErr = nil
 			repeat
-				local Ok, Err = pcall(run_on_actor, Actor, Code, ChannelId)
-				Hooked = Ok
-				LastErr = Err
+				Hooked = pcall(run_on_actor, Actor, Code, ChannelId)
 				Attempts += 1
 				if not Hooked then
 					task.wait(0.25)
 				end
 			until Hooked or Attempts > 10
-
-			print("[Sigma][Actors] run_on_actor:",
-				Hooked and "OK" or ("FAIL: " .. tostring(LastErr)),
-				"attempts =", Attempts)
 		end)
 	end
 

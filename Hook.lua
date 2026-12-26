@@ -642,43 +642,43 @@ function Hook:PatchFunctions()
 end
 
 function Hook:GetOriginalFunc(Func)
-    if not Func then return Func end
+	if not Func then return Func end
 
-    -- 1) PreviousFunctions (pcall / getfenv обёртки, hookfunction)
-    if self.PreviousFunctions[Func] then
-        return self.PreviousFunctions[Func]
-    end
+	-- 1) PreviousFunctions (pcall / getfenv обёртки, hookfunction)
+	if self.PreviousFunctions[Func] then
+		return self.PreviousFunctions[Func]
+	end
 
-    -- 2) Detour: OriginalFunc в upvalues (универсально для любого скрипта)
-    local OkC, C = pcall(getconstants, Func)
-    if OkC and type(C) == "table" then
-        local DetourMarkers = 0
-        for _, k in ipairs(C) do
-            if type(k) == "string" and (k == "Method" or k == "IsReceive"
-                or k == "MetaMethod" or k == "Connect"
-                or k == "OriginalFunc" or k == "IsExploit")
-            then
-                DetourMarkers += 1
-            end
-        end
+	-- 2) Detour: OriginalFunc в upvalues (универсально для любого скрипта)
+	local OkC, C = pcall(getconstants, Func)
+	if OkC and type(C) == "table" then
+		local DetourMarkers = 0
+		for _, k in ipairs(C) do
+			if type(k) == "string" and (k == "Method" or k == "IsReceive"
+				or k == "MetaMethod" or k == "Connect"
+				or k == "OriginalFunc" or k == "IsExploit")
+			then
+				DetourMarkers += 1
+			end
+		end
 
-        if DetourMarkers >= 3 then
-            local OkUV, UV = pcall(getupvalues, Func)
-            if OkUV and type(UV) == "table" then
-                for _, v in ipairs(UV) do
-                    if typeof(v) == "function" then
-                        -- Не C-функция (иначе debug.info = "[C]" — бесполезно)
-                        local OkS, Src = pcall(debug.info, v, "s")
-                        if OkS and type(Src) == "string" and Src ~= "[C]" then
-                            return v
-                        end
-                    end
-                end
-            end
-        end
-    end
+		if DetourMarkers >= 3 then
+			local OkUV, UV = pcall(getupvalues, Func)
+			if OkUV and type(UV) == "table" then
+				for _, v in ipairs(UV) do
+					if typeof(v) == "function" then
+						-- Не C-функция (иначе debug.info = "[C]" — бесполезно)
+						local OkS, Src = pcall(debug.info, v, "s")
+						if OkS and type(Src) == "string" and Src ~= "[C]" then
+							return v
+						end
+					end
+				end
+			end
+		end
+	end
 
-    return Func
+	return Func
 end
 
 --// Cobalt-style: проверка "это наш логгер?" — реестр по ссылке ИЛИ
@@ -1046,6 +1046,11 @@ function Hook:ConnectClientRecive(Remote)
 	--// Check if the Object has Remote class data
 	local ClassData = Process:GetClassData(Remote)
 	if not ClassData then return end
+	
+	if Process.ExtraData and Process.ExtraData.IsActor and not ClassData.IsRemoteFunction then
+		return
+	end
+
 	local IsRemoteFunction = ClassData.IsRemoteFunction
 	local NoReciveHook = ClassData.NoReciveHook
 	local Method = ClassData.Receive[1]
@@ -1054,7 +1059,7 @@ function Hook:ConnectClientRecive(Remote)
 			Remote:GetFullName(), Method,
 			tostring(Process.ExtraData and Process.ExtraData.IsActor)))
 	end
-
+	
 	--// Check if the Recive should be hooked
 	if NoReciveHook then return end
 

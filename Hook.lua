@@ -1145,22 +1145,21 @@ function Hook:BeginService(Libraries, ExtraData, ChannelId, ...)
 			ProcessLib:SetNewReturnSpoofs(Spoofs)
 		end,
 		["BeginHooks"] = function(Config)
-			print("[Sigma][Patch] BeginHooks fired, PatchFunctions =", tostring(Config.PatchFunctions))
+	print("[Sigma][Patch] BeginHooks fired, PatchFunctions =", tostring(Config.PatchFunctions))
 
-			if Config.PatchFunctions then
-				self:PatchFunctions()
-			end
-			self:BeginHooks()
+	if Config.PatchFunctions and not (ExtraData and ExtraData.IsActor) then
+		self:PatchFunctions()
+	end
 
-			--// [FIX] Акторы: без этого существующие на момент загрузки
-			--// OnClientInvoke/OnInvoke/Event в акторе никогда не хукаются
-			--// (ловились только назначенные ПОСЛЕ BeginHooks через __newindex)
-			if ExtraData and ExtraData.IsActor then
-				self:LoadReceiveHooks()
-			end
+	self:BeginHooks()
 
-			Communication:ConsolePrint("Hooks loaded")
-		end
+	if ExtraData and ExtraData.IsActor then
+		self:LoadReceiveHooks()
+	end
+
+	Communication:ConsolePrint("Hooks loaded")
+end
+
 	})
 
 	--// Process configuration

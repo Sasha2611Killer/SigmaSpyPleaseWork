@@ -22,6 +22,7 @@ local Hook
 local Channel
 local Config
 local Process
+local Generation
 
 --// Forward declaration: Init() запускает флашер логов (определён ниже)
 local EnsureFlusher
@@ -32,6 +33,7 @@ function Module:Init(Data)
 
     Hook = Modules.Hook
     Process = Modules.Process
+	Generation = Modules.Generation
     Config = Modules.Config or Config
     CoreGui = Services.CoreGui
 

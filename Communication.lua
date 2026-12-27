@@ -348,12 +348,9 @@ local function FlushBatch(self)
 
     local Ok, Err = pcall(self.Communicate, self, "QueueLog", Batch)
 if not Ok then
-    --// В консоль чита (print)
+    local ErrText = tostring(Err):sub(1, 120)
     print("[Sigma][FlushBatch] QueueLog error:", typeof(Err), tostring(Err))
-
-    --// И в UI (ConsolePrint) — как было раньше
-    self:ConsolePrint("QueueLog error:", tostring(Err):sub(1, 120))
-
+    self:ConsolePrint(("QueueLog error: %s"):format(ErrText))
     if typeof(Err) == "table" then
         for k, v in pairs(Err) do
             print("[Sigma][FlushBatch]   err field:", tostring(k), typeof(v), tostring(v))

@@ -305,11 +305,9 @@ local function FlushBatch(self)
                 BatchSize += 1
                 Batch[BatchSize] = Item
             end
-            --// Один битый лог не должен убить весь батч — просто пропускаем
         end
     end
 
-    --// Очередь опустела — обнуляем указатели (как у Cobalt)
     if LogQueueHead > LogQueueTail then
         LogQueue = {}
         LogQueueHead, LogQueueTail = 1, 0
@@ -317,13 +315,30 @@ local function FlushBatch(self)
 
     if BatchSize <= 0 then return end
 
+    --// [FIX] Чистим Batch от несериализуемых полей перед Fire через BindableEvent
+    for i = 1, BatchSize do
+        local Item = Batch[i]
+        if Item then
+            Item.ClassData = nil
+            Item.CallingFunction = nil
+            Item.OriginalFunc = nil
+            Item.RemoteRefs = nil
+            Item.CallerFunction = nil
+            Item.CallerScript = nil -- если Instance — можно оставить, но лучше убрать
+            Item.SourceScript = nil -- если Instance — можно оставить
+            Item.CallingScript = nil -- если Instance — можно оставить
+            Item.ReturnValues = nil -- не сериализован
+            --// Оставляем: Id, Method, Args, Remote, RemoteName, ClassName,
+            --// IsReceive, MetaMethod, Timestamp, IsActor, TransferType,
+            --// ValueReplacements, CallingScript/SourceScript/CallerScript (Instance — ок)
+        end
+    end
+
     local Ok, Err = pcall(self.Communicate, self, "QueueLog", Batch)
     if not Ok then
-        -- не warn: строка ошибки может содержать имена функций из списка АС
         self:ConsolePrint("QueueLog error:", tostring(Err):sub(1, 120))
     end
 
-    --// Батч уже скопирован каналом (BindableEvent), ссылки не держим
     table.clear(Batch)
 end
 

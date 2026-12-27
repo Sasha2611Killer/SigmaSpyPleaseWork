@@ -304,6 +304,8 @@ local function FlushBatch(self)
                 Item.Args = Serialized
                 BatchSize += 1
                 Batch[BatchSize] = Item
+            else
+                print("[Sigma][FlushBatch] SerializeTable FAIL:", typeof(Serialized), tostring(Serialized))
             end
         end
     end
@@ -315,27 +317,36 @@ local function FlushBatch(self)
 
     if BatchSize <= 0 then return end
 
-    --// [FIX] Чистим Batch от несериализуемых полей перед Fire через BindableEvent
+    --// Диагностика Batch[1]
+    print("[Sigma][FlushBatch] BatchSize =", BatchSize,
+        "| Batch[1] type =", typeof(Batch[1]),
+        "| Batch[1] =", tostring(Batch[1]))
+
+    if typeof(Batch[1]) == "table" then
+        local PairsCount = 0
+        for k, v in pairs(Batch[1]) do
+            PairsCount += 1
+            print("[Sigma][FlushBatch]   field:", tostring(k), typeof(v), tostring(v))
+        end
+        print("[Sigma][FlushBatch] Batch[1] pairs count =", PairsCount)
+    else
+        print("[Sigma][FlushBatch] Batch[1] is not table — skip pairs")
+    end
+
+    --// Чистим Batch от несериализуемых полей
     for i = 1, BatchSize do
-    local Item = Batch[i]
-    if Item then
-        Item.ClassData = nil
-        Item.CallingFunction = nil
-        Item.OriginalFunc = nil
-        Item.CallerFunction = nil
-        Item.RemoteRefs = nil
-        Item.ReturnValues = nil
+        local Item = Batch[i]
+        if typeof(Item) == "table" then
+            Item.ClassData = nil
+            Item.CallingFunction = nil
+            Item.OriginalFunc = nil
+            Item.CallerFunction = nil
+            Item.RemoteRefs = nil
+            Item.ReturnValues = nil
+        end
     end
-end
 
-	if BatchSize > 0 and Batch[1] then
-    self:ConsolePrint("Batch[1] fields:")
-    for k, v in pairs(Batch[1]) do
-        self:ConsolePrint("  ", tostring(k), typeof(v))
-    end
-end
-
-     local Ok, Err = pcall(self.Communicate, self, "QueueLog", Batch)
+    local Ok, Err = pcall(self.Communicate, self, "QueueLog", Batch)
     if not Ok then
         print("[Sigma][FlushBatch] QueueLog error:", typeof(Err), tostring(Err))
         if typeof(Err) == "table" then
@@ -343,11 +354,12 @@ end
                 print("[Sigma][FlushBatch]   err field:", tostring(k), typeof(v), tostring(v))
             end
         end
+    else
+        print("[Sigma][FlushBatch] QueueLog OK, BatchSize =", BatchSize)
     end
 
     table.clear(Batch)
 end
-
 EnsureFlusher = function(self)
     if FlusherStarted then return end
     FlusherStarted = true

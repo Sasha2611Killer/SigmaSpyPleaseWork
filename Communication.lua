@@ -333,12 +333,11 @@ local function FlushBatch(self)
         print("[Sigma][FlushBatch] Batch[1] is not table — skip pairs")
     end
 
-    --// Чистим Batch от несериализуемых полей
     for i = 1, BatchSize do
     local Item = Batch[i]
     if typeof(Item) == "table" then
-        Item.Args = CutCycles(Item.Args)
-        Item.ReturnValues = CutCycles(Item.ReturnValues)
+        Item.Args = Generation:CutCycles(Item.Args)
+        Item.ReturnValues = Generation:CutCycles(Item.ReturnValues)
         Item.ClassData = nil
         Item.CallingFunction = nil
         Item.OriginalFunc = nil

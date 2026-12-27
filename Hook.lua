@@ -894,6 +894,9 @@ function Hook:BeginHooks()
 	else
 		OriginalNameCall = self:ReplaceMetaMethod(game, "__namecall", function(self, ...)
 			local Method = getnamecallmethod()
+			if Process.ExtraData and Process.ExtraData.IsActor then
+				print("[Sigma][ActorNC]", tostring(self), tostring(Method))
+			end
 			return ProcessRemote(OriginalNameCall, "__namecall", self, Method, ...)
 		end)
 	end

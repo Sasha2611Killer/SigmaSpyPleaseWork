@@ -335,16 +335,17 @@ local function FlushBatch(self)
 
     --// Чистим Batch от несериализуемых полей
     for i = 1, BatchSize do
-        local Item = Batch[i]
-        if typeof(Item) == "table" then
-            Item.ClassData = nil
-            Item.CallingFunction = nil
-            Item.OriginalFunc = nil
-            Item.CallerFunction = nil
-            Item.RemoteRefs = nil
-            Item.ReturnValues = nil
-        end
+    local Item = Batch[i]
+    if typeof(Item) == "table" then
+        Item.Args = CutCycles(Item.Args)
+        Item.ReturnValues = CutCycles(Item.ReturnValues)
+        Item.ClassData = nil
+        Item.CallingFunction = nil
+        Item.OriginalFunc = nil
+        Item.CallerFunction = nil
+        Item.RemoteRefs = nil
     end
+end
 
     local Ok, Err = pcall(self.Communicate, self, "QueueLog", Batch)
 if not Ok then

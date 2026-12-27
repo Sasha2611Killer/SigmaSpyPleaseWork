@@ -1047,28 +1047,6 @@ function Hook:ConnectClientRecive(Remote)
 	local ClassData = Process:GetClassData(Remote)
 	if not ClassData then return end
 
-	--// [FIX 2026-12-27] BindableEvent:Fire из актора ловится ТОЛЬКО
-	--// hookfunction на ИНСТАНСЕ Remote.Fire, не на классе (проверено:
-	--// HF_INST=392 в акторе, hookfunction(Instance.new("BindableEvent").Fire) — нет).
-	--// Делаем это ДО guard'а, чтобы работало и в акторе, и в main.
-	if ClassData.IsBindable and not ClassData.IsRemoteFunction then
-		local OriginalFire = Remote.Fire
-		if typeof(OriginalFire) == "function" then
-			local Ok, Err = pcall(function()
-				hookfunction(OriginalFire, function(self, ...)
-					if not Process:RemoteAllowed(self, "Send", "Fire") then
-						return nil
-					end
-					return ProcessRemote(OriginalFire, "Method", self, "Fire", ...)
-				end)
-			end)
-			if not Ok then
-				warn(("[Sigma] хук %s.Fire (инстанс) не встал (%s)"):format(
-					tostring(Remote), tostring(Err)))
-			end
-		end
-	end
-
 	if Process.ExtraData and Process.ExtraData.IsActor and not ClassData.IsRemoteFunction then
 		return
 	end

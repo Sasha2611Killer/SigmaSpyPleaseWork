@@ -1065,13 +1065,22 @@ function Hook:ConnectClientRecive(Remote)
 
 	--// New callback function (скрыт из стека, Cobalt-style)
 	local Callback = HideFromStack(function(...)
+	local Ok, Ret = pcall(function(...)
 		return Process:ProcessRemote({
 			Method = Method,
 			IsReceive = true,
 			MetaMethod = "Connect",
 			IsExploit = checkcaller()
 		}, Remote, ...)
-	end)
+	end, ...)
+
+	if not Ok then
+		warn(("[Sigma][Recv] ProcessRemote error on %s.%s: %s")
+			:format(tostring(Remote), tostring(Method), tostring(Ret)))
+		return
+	end
+	return Ret
+end)
 
 	--// Env-токен (Cobalt-style): помечаем функцию как свою — токен живёт
 	--// в env и переживает clonefunction, в отличие от реестра по ссылке.

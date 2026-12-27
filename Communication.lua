@@ -317,27 +317,33 @@ local function FlushBatch(self)
 
     --// [FIX] Чистим Batch от несериализуемых полей перед Fire через BindableEvent
     for i = 1, BatchSize do
-        local Item = Batch[i]
-        if Item then
-            Item.ClassData = nil
-            Item.CallingFunction = nil
-            Item.OriginalFunc = nil
-            Item.RemoteRefs = nil
-            Item.CallerFunction = nil
-            Item.CallerScript = nil -- если Instance — можно оставить, но лучше убрать
-            Item.SourceScript = nil -- если Instance — можно оставить
-            Item.CallingScript = nil -- если Instance — можно оставить
-            Item.ReturnValues = nil -- не сериализован
-            --// Оставляем: Id, Method, Args, Remote, RemoteName, ClassName,
-            --// IsReceive, MetaMethod, Timestamp, IsActor, TransferType,
-            --// ValueReplacements, CallingScript/SourceScript/CallerScript (Instance — ок)
-        end
+    local Item = Batch[i]
+    if Item then
+        Item.ClassData = nil
+        Item.CallingFunction = nil
+        Item.OriginalFunc = nil
+        Item.CallerFunction = nil
+        Item.RemoteRefs = nil
+        Item.ReturnValues = nil
     end
+end
+
+	if BatchSize > 0 and Batch[1] then
+    self:ConsolePrint("Batch[1] fields:")
+    for k, v in pairs(Batch[1]) do
+        self:ConsolePrint("  ", tostring(k), typeof(v))
+    end
+end
 
     local Ok, Err = pcall(self.Communicate, self, "QueueLog", Batch)
-    if not Ok then
-        self:ConsolePrint("QueueLog error:", tostring(Err):sub(1, 120))
+if not Ok then
+    self:ConsolePrint("QueueLog error:", typeof(Err), tostring(Err))
+    if typeof(Err) == "table" then
+        for k, v in pairs(Err) do
+            self:ConsolePrint("  err field:", tostring(k), typeof(v), tostring(v))
+        end
     end
+end
 
     table.clear(Batch)
 end

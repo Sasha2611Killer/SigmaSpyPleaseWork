@@ -707,7 +707,7 @@ function Process:ProcessRemote(Data: RemoteData, Remote, ...): table?
 		"| TransferType =", tostring(TransferType),
 		"| Remote =", tostring(Remote))
 print("[DBG] ProcessRemote:", Data.Method, "MetaMethod:", Data.MetaMethod, "IsActor:", Data.IsActor)
-	print(("[Sigma][Process] %s | IsExploit=%s"):format(tostring(self and self.Name), tostring(checkcaller())))
+	print(("[Sigma][Process] %s | IsExploit=%s"):format(tostring(Remote), tostring(checkcaller())))
     local Id
 	do
 		local identity = getthreadidentity()

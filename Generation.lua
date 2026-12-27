@@ -64,7 +64,6 @@ local Hook
 local ParserModule
 local Flags
 local Communication
-local Generation
 local ThisScript = script
 
 local function Merge(Base: table, New: table?)
@@ -96,8 +95,6 @@ function Generation:Init(Data: table)
 	Hook = Modules.Hook
 	Flags = Modules.Flags
 	Communication = Modules.Communication
-	Generation = Modules.Generation
-
 	--// Import parser
 	local ParserUrl = Configuration.ParserUrl
 	self:LoadParser(ParserUrl)

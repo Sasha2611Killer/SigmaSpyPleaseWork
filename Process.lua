@@ -601,16 +601,23 @@ function Process:ConnectionIsValid(Connection: table): boolean
 end
 
 function Process:FilterConnections(Signal: RBXScriptSignal): table
-    local Processed = {}
+	local Processed = {}
 
-    for _, Connection in getconnections(Signal) do
-        if self.LogConnectionFunctions[Connection.Function] then continue end
-        if Hook.IsSpyConnectionFunction and Hook:IsSpyConnectionFunction(Connection.Function) then continue end
-        if not self:ConnectionIsValid(Connection) then continue end
-        table.insert(Processed, Connection)
-    end
+	local Ok, Connections = pcall(getconnections, Signal)
+	if not Ok or type(Connections) ~= "table" then
+		return Processed
+	end
 
-    return Processed
+	for _, Connection in Connections do
+		local Fn = Connection.Function
+		if Fn == nil then continue end -- ← раньше падало здесь
+		if self.LogConnectionFunctions[Fn] then continue end
+		if Hook.IsSpyConnectionFunction and Hook:IsSpyConnectionFunction(Fn) then continue end
+		if not self:ConnectionIsValid(Connection) then continue end
+		table.insert(Processed, Connection)
+	end
+
+	return Processed
 end
 
 function Process:IsSigmaSpyENV(Env: table): boolean

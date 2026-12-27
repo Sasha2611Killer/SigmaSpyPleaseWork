@@ -335,15 +335,15 @@ end
     end
 end
 
-    local Ok, Err = pcall(self.Communicate, self, "QueueLog", Batch)
-if not Ok then
-    self:ConsolePrint("QueueLog error:", typeof(Err), tostring(Err))
-    if typeof(Err) == "table" then
-        for k, v in pairs(Err) do
-            self:ConsolePrint("  err field:", tostring(k), typeof(v), tostring(v))
+     local Ok, Err = pcall(self.Communicate, self, "QueueLog", Batch)
+    if not Ok then
+        print("[Sigma][FlushBatch] QueueLog error:", typeof(Err), tostring(Err))
+        if typeof(Err) == "table" then
+            for k, v in pairs(Err) do
+                print("[Sigma][FlushBatch]   err field:", tostring(k), typeof(v), tostring(v))
+            end
         end
     end
-end
 
     table.clear(Batch)
 end

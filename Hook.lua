@@ -1047,6 +1047,28 @@ function Hook:ConnectClientRecive(Remote)
 	local ClassData = Process:GetClassData(Remote)
 	if not ClassData then return end
 
+	--// [FIX 2026-12-27] BindableEvent:Fire из актора ловится ТОЛЬКО
+	--// hookfunction на ИНСТАНСЕ Remote.Fire, не на классе (проверено:
+	--// HF_INST=392 в акторе, hookfunction(Instance.new("BindableEvent").Fire) — нет).
+	--// Делаем это ДО guard'а, чтобы работало и в акторе, и в main.
+	if ClassData.IsBindable and not ClassData.IsRemoteFunction then
+		local OriginalFire = Remote.Fire
+		if typeof(OriginalFire) == "function" then
+			local Ok, Err = pcall(function()
+				hookfunction(OriginalFire, function(self, ...)
+					if not Process:RemoteAllowed(self, "Send", "Fire") then
+						return nil
+					end
+					return ProcessRemote(OriginalFire, "Method", self, "Fire", ...)
+				end)
+			end)
+			if not Ok then
+				warn(("[Sigma] хук %s.Fire (инстанс) не встал (%s)"):format(
+					tostring(Remote), tostring(Err)))
+			end
+		end
+	end
+
 	if Process.ExtraData and Process.ExtraData.IsActor and not ClassData.IsRemoteFunction then
 		return
 	end
@@ -1065,22 +1087,22 @@ function Hook:ConnectClientRecive(Remote)
 
 	--// New callback function (скрыт из стека, Cobalt-style)
 	local Callback = HideFromStack(function(...)
-	local Ok, Ret = pcall(function(...)
-		return Process:ProcessRemote({
-			Method = Method,
-			IsReceive = true,
-			MetaMethod = "Connect",
-			IsExploit = checkcaller()
-		}, Remote, ...)
-	end, ...)
+		local Ok, Ret = pcall(function(...)
+			return Process:ProcessRemote({
+				Method = Method,
+				IsReceive = true,
+				MetaMethod = "Connect",
+				IsExploit = checkcaller()
+			}, Remote, ...)
+		end, ...)
 
-	if not Ok then
-		warn(("[Sigma][Recv] ProcessRemote error on %s.%s: %s")
-			:format(tostring(Remote), tostring(Method), tostring(Ret)))
-		return
-	end
-	return Ret
-end)
+		if not Ok then
+			warn(("[Sigma][Recv] ProcessRemote error on %s.%s: %s")
+				:format(tostring(Remote), tostring(Method), tostring(Ret)))
+			return
+		end
+		return Ret
+	end)
 
 	--// Env-токен (Cobalt-style): помечаем функцию как свою — токен живёт
 	--// в env и переживает clonefunction, в отличие от реестра по ссылке.
@@ -1154,26 +1176,26 @@ function Hook:BeginService(Libraries, ExtraData, ChannelId, ...)
 			ProcessLib:SetNewReturnSpoofs(Spoofs)
 		end,
 		["BeginHooks"] = function(Config)
-	print("[Sigma][Patch] BeginHooks fired, PatchFunctions =", tostring(Config.PatchFunctions))
+			print("[Sigma][Patch] BeginHooks fired, PatchFunctions =", tostring(Config.PatchFunctions))
 
-	--// [FIX 2026-12-27] В акторе НЕ вызываем PatchFunctions:
-	--// он подменяет pcall/getfenv в env актора, после чего
-	--// ReplaceMetaMethod(game, "__namecall", ...) в BeginHooks падает,
-	--// __namecall в акторе не встаёт, и BindableEvent:Fire из актора
-	--// не ловится (идёт через namecall). В main PatchFunctions остаётся —
-	--// там он нужен для ENV-защиты.
-	if Config.PatchFunctions and not (ExtraData and ExtraData.IsActor) then
-		self:PatchFunctions()
-	end
+			--// [FIX 2026-12-27] В акторе НЕ вызываем PatchFunctions:
+			--// он подменяет pcall/getfenv в env актора, после чего
+			--// ReplaceMetaMethod(game, "__namecall", ...) в BeginHooks падает,
+			--// __namecall в акторе не встаёт, и BindableEvent:Fire из актора
+			--// не ловится (идёт через namecall). В main PatchFunctions остаётся —
+			--// там он нужен для ENV-защиты.
+			if Config.PatchFunctions and not (ExtraData and ExtraData.IsActor) then
+				self:PatchFunctions()
+			end
 
-	self:BeginHooks()
+			self:BeginHooks()
 
-	if ExtraData and ExtraData.IsActor then
-		self:LoadReceiveHooks()
-	end
+			if ExtraData and ExtraData.IsActor then
+				self:LoadReceiveHooks()
+			end
 
-	Communication:ConsolePrint("Hooks loaded")
-end
+			Communication:ConsolePrint("Hooks loaded")
+		end
 	})
 
 	--// Process configuration

@@ -73,19 +73,17 @@ local function Merge(Base: table, New: table?)
 	end
 end
 
-local function CutCycles(Value, Seen)
-	if type(Value) ~= "table" then return Value end
-	Seen = Seen or {}
-	if Seen[Value] then return "<cyclic table>" end
-	Seen[Value] = true
-	local Copy = {}
-	for Key, Item in next, Value do
-		Copy[CutCycles(Key, Seen)] = CutCycles(Item, Seen)
-	end
-	--// [FIX] Снимаем метку при выходе из ветки: одна таблица,
-	--// встреченная из двух мест (shared ref), — это НЕ цикл.
-	Seen[Value] = nil
-	return Copy
+function Generation:CutCycles(Value, Seen)
+    if typeof(Value) ~= "table" then return Value end
+    Seen = Seen or {}
+    if Seen[Value] then return "<cyclic table>" end
+    Seen[Value] = true
+    local Copy = {}
+    for Key, Item in next, Value do
+        Copy[self:CutCycles(Key, Seen)] = self:CutCycles(Item, Seen)
+    end
+    Seen[Value] = nil
+    return Copy
 end
 
 function Generation:Init(Data: table)

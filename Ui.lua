@@ -1940,8 +1940,9 @@ print(("[DBG][UI] %s (%s) id=%s | Method=%s | IsActor=%s | ref=%s"):format(
 			end)
 			if Identity then setthreadidentity(Identity) end
 			if not Ok then
-				self:ConsoleLog("SetFocusedRemote:", Err)
-			end
+    print("[Sigma][UI] SetFocusedRemote error:", tostring(Err))
+    self:ConsoleLog(("SetFocusedRemote: %s"):format(tostring(Err):sub(1, 300)))
+end
 		end,
 	})
 	Header:LogAdded(Data)

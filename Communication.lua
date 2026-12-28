@@ -340,7 +340,7 @@ local function FlushBatch(self)
     if typeof(Item) == "table" then
         Item.Args = Generation:CutCycles(Item.Args)
         Item.ReturnValues = Generation:CutCycles(Item.ReturnValues)
-        Item.ClassData = nil
+        Item.ClassData = Generation:CutCycles(Item.ClassData) --// не nil — нужен SetFocusedRemote
         Item.CallingFunction = nil
         Item.OriginalFunc = nil
         Item.CallerFunction = nil

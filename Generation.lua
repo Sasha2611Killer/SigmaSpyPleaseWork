@@ -245,7 +245,7 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 	local ParsedArgs, ItemsCount, IsArray = Parser:ParseTableIntoString({
 		NoBrackets = true,
 		NoVariables = NoVariables,
-		Table = CutCycles(Args),
+		Table = self:CutCycles(Args),
 		Indent = Indent
 	})
 
@@ -277,7 +277,7 @@ function Generation:CallRemoteScript(Data, Info: CallInfo): string
 				Packed.n = nil
 				Expected = Parser:ParseTableIntoString({
 					NoBrackets = true,
-					Table = CutCycles(Packed),
+					Table = self:CutCycles(Packed),
 					Indent = Indent
 				})
 			end
@@ -528,12 +528,12 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		end
 
 		local GenData = setmetatable({
-			Args = SwapNilInstances(CutCycles(Args)),
+			Args = SwapNilInstances(self:CutCycles(Args)),
 		}, {__index = Data})
 
 		local ReturnValues = Data.ReturnValues
 		if type(ReturnValues) == "table" then
-			GenData.ReturnValues = SwapNilInstances(CutCycles(ReturnValues))
+			GenData.ReturnValues = SwapNilInstances(self:CutCycles(ReturnValues))
 		else
 			GenData.ReturnValues = false -- иначе __index отдаст сырой Data.ReturnValues
 		end
@@ -541,7 +541,7 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		GenData.NeedsGetNil = NilIndex > 0
 
 		--// Pre-render variables (уже с подставленными токенами)
-		Variables:PrerenderVariables(CutCycles(Args), {"Instance"})
+		Variables:PrerenderVariables(self:CutCycles(Args), {"Instance"})
 
 
 		--// Nil-parented remote: Cobalt-style GetNil lookup через getnilinstances
@@ -667,11 +667,11 @@ end
 
 function Generation:TableScript(Module, Table: table): string
 	--// Pre-render variables
-	Module.Variables:PrerenderVariables(CutCycles(Table), {"Instance"})
+	Module.Variables:PrerenderVariables(self:CutCycles(Table), {"Instance"})
 
 	--// Parse arguments
 	local ParsedTable = Module.Parser:ParseTableIntoString({
-		Table = CutCycles(Table)
+		Table = self:CutCycles(Table)
 	})
 
 	--// Generate script
@@ -734,7 +734,7 @@ function Generation:AdvancedInfo(Module, Data: table): string
 		},
 		["Arguments"] = {
 			["Length"] = #Args,
-			["Types"] = self:MakeTypesTable(CutCycles(Args)),
+			["Types"] = self:MakeTypesTable(self:CutCycles(Args)),
 		},
 		["MetaMethod"] = Data.MetaMethod,
 		["IsActor"] = Data.IsActor,
@@ -763,9 +763,9 @@ function Generation:DumpLogs(Logs: table): string
 	for _, Data in Logs do
 		local Calls = Parsed.Calls
 		local Table = {
-			Args = CutCycles(Data.Args),
+			Args = self:CutCycles(Data.Args),
 			Timestamp = Data.Timestamp,
-			ReturnValues = CutCycles(Data.ReturnValues),
+			ReturnValues = self:CutCycles(Data.ReturnValues),
 			Method = Data.Method,
 			MetaMethod = Data.MetaMethod,
 			CallingScript = Data.CallingScript,

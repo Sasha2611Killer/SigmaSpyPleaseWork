@@ -74,16 +74,16 @@ local function Merge(Base: table, New: table?)
 end
 
 function Generation:CutCycles(Value, Seen)
-    if typeof(Value) ~= "table" then return Value end
-    Seen = Seen or {}
-    if Seen[Value] then return "<cyclic table>" end
-    Seen[Value] = true
-    local Copy = {}
-    for Key, Item in next, Value do
-        Copy[self:CutCycles(Key, Seen)] = self:CutCycles(Item, Seen)
-    end
-    Seen[Value] = nil
-    return Copy
+	if typeof(Value) ~= "table" then return Value end
+	Seen = Seen or {}
+	if Seen[Value] then return "<cyclic table>" end
+	Seen[Value] = true
+	local Copy = {}
+	for Key, Item in next, Value do
+		Copy[self:CutCycles(Key, Seen)] = self:CutCycles(Item, Seen)
+	end
+	Seen[Value] = nil
+	return Copy
 end
 
 function Generation:Init(Data: table)
@@ -332,7 +332,7 @@ local Lighting = game:GetService("Lighting")]])
 				Code ..= `\n{IndentString}\twarn("run_on_actor недоступен на этом исполнителе")`
 				Code ..= `\n{IndentString}else`
 				Code ..= `\n{IndentString}\tlocal Actors = (typeof(getactors) == "function" and getactors()) or `
-                Code ..= "{}"
+				Code ..= "{}"
 				Code ..= `\n{IndentString}\tif #Actors == 0 then`
 				Code ..= `\n{IndentString}\t\tlocal Found = game:FindFirstChildWhichIsA("Actor", true)`
 				Code ..= `\n{IndentString}\t\tif Found then table.insert(Actors, Found) end`
@@ -472,6 +472,7 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		--// токены ДО парсинга, после генерации токены → GetNil("Name", "Id").
 		local NilTokens = {}
 		local NilIndex = 0
+		print("[DBG] Generation.CutCycles =", type(self.CutCycles), "| self =", tostring(self))
 
 		local function SwapNilInstances(Value, Seen)
 			if typeof(Value) == "Instance" then
@@ -530,6 +531,7 @@ function Generation:RemoteScript(Module, Data: RemoteData, ScriptType: string): 
 		local GenData = setmetatable({
 			Args = SwapNilInstances(self:CutCycles(Args)),
 		}, {__index = Data})
+		
 
 		local ReturnValues = Data.ReturnValues
 		if type(ReturnValues) == "table" then
